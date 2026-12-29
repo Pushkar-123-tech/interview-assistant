@@ -24,15 +24,11 @@ export function calculateSpeechRate(
     (words / durationSeconds) * 60
   );
 
-  let label = "Measured pace";
-
-  if (wordsPerMinute < 100) {
-    label = "Slower pace";
-  } else if (wordsPerMinute <= 160) {
-    label = "Moderate pace";
-  } else {
-    label = "Faster pace";
-  }
+  const label = wordsPerMinute < 100
+    ? "Slower pace"
+    : wordsPerMinute <= 160
+      ? "Moderate pace"
+      : "Faster pace";
 
   return {
     wordCount: words,

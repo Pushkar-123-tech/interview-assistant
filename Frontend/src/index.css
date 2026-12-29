@@ -12,6 +12,159 @@ body,
   box-sizing: border-box;
 }
 
+@keyframes report-progress-indeterminate {
+  from {
+    transform: translateX(-110%);
+  }
+
+  to {
+    transform: translateX(390%);
+  }
+}
+
+.report-progress-indeterminate {
+  width: 28%;
+  animation: report-progress-indeterminate 1.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .report-progress-indeterminate {
+    animation: none;
+    transform: translateX(130%);
+  }
+}
+
 body {
   margin: 0;
+}
+
+html[data-theme="dark"] {
+  background-color: #0b1120;
+}
+
+.app-theme[data-theme="dark"] {
+  min-height: 100vh;
+  background-color: #0b1120;
+  color: #e2e8f0;
+  color-scheme: dark;
+}
+
+.app-theme[data-theme="dark"] [class~="bg-[#F7F3EB]" i],
+.app-theme[data-theme="dark"] [class~="bg-[#fffdf8]" i],
+.app-theme[data-theme="dark"] [class~="bg-[#FFFDF8]" i],
+.app-theme[data-theme="dark"] [class~="bg-[#fffefa]" i],
+.app-theme[data-theme="dark"] [class~="bg-[#fff8f4]" i],
+.app-theme[data-theme="dark"] [class~="bg-[#fffdf8]/60" i],
+.app-theme[data-theme="dark"] [class~="bg-[#fffdf8]/80" i],
+.app-theme[data-theme="dark"] [class~="bg-[#f5f2e9]" i],
+.app-theme[data-theme="dark"] [class~="bg-[#faf9f5]" i],
+.app-theme[data-theme="dark"] [class~="bg-[#f8f8f6]" i],
+.app-theme[data-theme="dark"] [class~="bg-[#f7f5ef]" i],
+.app-theme[data-theme="dark"] [class~="bg-[#fffdfa]" i],
+.app-theme[data-theme="dark"] [class~="bg-[#f8f5ed]" i],
+.app-theme[data-theme="dark"] [class~="bg-[#f4f1e9]" i],
+.app-theme[data-theme="dark"] [class~="bg-[#f4f3ef]" i],
+.app-theme[data-theme="dark"] [class~="bg-[#f3f1ec]" i],
+.app-theme[data-theme="dark"] [class~="bg-[#fffaf3]" i],
+.app-theme[data-theme="dark"] [class~="bg-white"],
+.app-theme[data-theme="dark"] [class~="bg-gray-50"],
+.app-theme[data-theme="dark"] [class~="bg-slate-50"],
+.app-theme[data-theme="dark"] [class~="bg-zinc-50"],
+.app-theme[data-theme="dark"] [class~="bg-zinc-100"] {
+  background-color: #111b2d !important;
+}
+
+.app-theme[data-theme="dark"] [class~="bg-[#FFF2EC]" i],
+.app-theme[data-theme="dark"] [class~="bg-[#FFF5EE]" i],
+.app-theme[data-theme="dark"] [class~="bg-[#fff0e9]" i],
+.app-theme[data-theme="dark"] [class~="bg-red-50"],
+.app-theme[data-theme="dark"] [class~="bg-orange-50"] {
+  background-color: #38241f !important;
+}
+
+.app-theme[data-theme="dark"] [class~="text-[#08142E]" i],
+.app-theme[data-theme="dark"] [class~="text-[#08142e]" i],
+.app-theme[data-theme="dark"] [class~="text-[#02081f]" i],
+.app-theme[data-theme="dark"] [class~="text-[#071936]" i],
+.app-theme[data-theme="dark"] [class~="text-slate-900"],
+.app-theme[data-theme="dark"] [class~="text-slate-800"],
+.app-theme[data-theme="dark"] [class~="text-slate-700"],
+.app-theme[data-theme="dark"] [class~="text-zinc-950"],
+.app-theme[data-theme="dark"] [class~="text-zinc-900"],
+.app-theme[data-theme="dark"] [class~="text-zinc-800"] {
+  color: #e2e8f0 !important;
+}
+
+.app-theme[data-theme="dark"] [class~="text-red-600"],
+.app-theme[data-theme="dark"] [class~="text-red-700"] {
+  color: #fca5a5 !important;
+}
+
+.app-theme[data-theme="dark"] [class~="text-[#64748B]" i],
+.app-theme[data-theme="dark"] [class~="text-[#5E6B85]" i],
+.app-theme[data-theme="dark"] [class~="text-[#475569]" i],
+.app-theme[data-theme="dark"] [class~="text-[#61718b]" i],
+.app-theme[data-theme="dark"] [class~="text-[#718097]" i],
+.app-theme[data-theme="dark"] [class~="text-[#8a94a5]" i],
+.app-theme[data-theme="dark"] [class~="text-[#94A3B8]" i],
+.app-theme[data-theme="dark"] [class~="text-[#9aa3b1]" i],
+.app-theme[data-theme="dark"] [class~="text-slate-600"],
+.app-theme[data-theme="dark"] [class~="text-slate-500"],
+.app-theme[data-theme="dark"] [class~="text-slate-400"],
+.app-theme[data-theme="dark"] [class~="text-zinc-700"],
+.app-theme[data-theme="dark"] [class~="text-zinc-600"],
+.app-theme[data-theme="dark"] [class~="text-zinc-500"],
+.app-theme[data-theme="dark"] [class~="text-zinc-400"] {
+  color: #a7b3c5 !important;
+}
+
+.app-theme[data-theme="dark"] [class~="border-[#D8D2C7]" i],
+.app-theme[data-theme="dark"] [class~="border-[#D7D2C8]" i],
+.app-theme[data-theme="dark"] [class~="border-[#E7E2D8]" i],
+.app-theme[data-theme="dark"] [class~="border-[#E8E3D8]" i],
+.app-theme[data-theme="dark"] [class~="border-[#ded9cf]" i],
+.app-theme[data-theme="dark"] [class~="border-[#e2ddd4]" i],
+.app-theme[data-theme="dark"] [class~="border-[#ebe7df]" i],
+.app-theme[data-theme="dark"] [class~="border-[#e3ded5]" i],
+.app-theme[data-theme="dark"] [class~="border-[#d5cfc4]" i],
+.app-theme[data-theme="dark"] [class~="border-[#E5E0D7]" i],
+.app-theme[data-theme="dark"] [class~="border-[#EEEAE3]" i],
+.app-theme[data-theme="dark"] [class~="border-[#747982]" i],
+.app-theme[data-theme="dark"] [class*="border-slate-200"],
+.app-theme[data-theme="dark"] [class*="border-slate-300"],
+.app-theme[data-theme="dark"] [class*="border-slate-400"],
+.app-theme[data-theme="dark"] [class~="border-slate-200"],
+.app-theme[data-theme="dark"] [class~="border-slate-300"],
+.app-theme[data-theme="dark"] [class~="border-zinc-100"],
+.app-theme[data-theme="dark"] [class~="border-zinc-200"],
+.app-theme[data-theme="dark"] [class~="border-zinc-300"] {
+  border-color: #29364b !important;
+}
+
+.app-theme[data-theme="dark"] [class~="bg-zinc-200"],
+.app-theme[data-theme="dark"] [class~="bg-zinc-300"] {
+  background-color: #29364b !important;
+}
+
+.app-theme[data-theme="dark"] [class~="bg-[#d5d0c7]" i] {
+  background-color: #29364b !important;
+}
+
+.app-theme[data-theme="dark"] [class~="bg-[#E8E3D8]" i],
+.app-theme[data-theme="dark"] [class~="bg-[#ECE7DD]" i],
+.app-theme[data-theme="dark"] [class~="bg-[#e8e3d8]" i],
+.app-theme[data-theme="dark"] [class~="bg-[#ece7dd]" i] {
+  background-color: #29364b !important;
+}
+
+.app-theme[data-theme="dark"] aside {
+  background-image:
+    linear-gradient(rgba(226, 232, 240, 0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(226, 232, 240, 0.025) 1px, transparent 1px) !important;
+}
+
+.app-theme[data-theme="dark"] select,
+.app-theme[data-theme="dark"] input,
+.app-theme[data-theme="dark"] textarea {
+  color-scheme: dark;
 }

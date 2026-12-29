@@ -1,4 +1,5 @@
-import { supabase } from "../utils/supabase.js";
+import { randomUUID } from "node:crypto";
+import path from "node:path";
 
 // =====================================================
 // GET USER PROFILE
@@ -7,40 +8,53 @@ import { supabase } from "../utils/supabase.js";
 
 export const getProfile = async (req, res) => {
   try {
-    const { id } = req.params;
+    const id = req.user?.id;
 
-    if (!id) {
-      return res.status(400).json({
+    if (!id || req.params.id !== id) {
+      return res.status(403).json({
         success: false,
-        message: "User id is required",
+        message: "You can only access your own profile.",
       });
     }
 
     // Get basic user information
-    const { data: user, error: userError } = await supabase
+    const { data: storedUser, error: userError } = await req.supabase
       .from("users")
       .select("id, name, email, profile_completed")
       .eq("id", id)
-      .single();
+      .maybeSingle();
 
     if (userError) {
-      return res.status(400).json({
+      console.error("Get profile user lookup failed:", userError);
+      return res.status(500).json({
         success: false,
-        message: userError.message,
+        message: "Unable to load your profile.",
       });
     }
 
+    const metadata = req.user.user_metadata || {};
+    const metadataName = [metadata.first_name, metadata.last_name].filter(Boolean).join(" ")
+      || metadata.full_name
+      || metadata.name;
+    const user = storedUser || {
+      id,
+      name: metadataName || req.user.name || req.user.email?.split("@")[0] || "",
+      email: req.user.email || "",
+      profile_completed: false,
+    };
+
     // Get profile information
-    const { data: profile, error: profileError } = await supabase
+    const { data: profile, error: profileError } = await req.supabase
       .from("user_profiles")
       .select("*")
       .eq("user_id", id)
       .maybeSingle();
 
     if (profileError) {
-      return res.status(400).json({
+      console.error("Get profile details failed:", profileError);
+      return res.status(500).json({
         success: false,
-        message: profileError.message,
+        message: "Unable to load your profile.",
       });
     }
 
@@ -72,6 +86,7 @@ export const getProfile = async (req, res) => {
           primaryLanguage: profile.primary_language || "Java",
           skillLevel: profile.skill_level || "Intermediate",
           skills: profile.skills || [],
+          resumeFileName: profile.resume_file_name || "",
         }
       : {};
 
@@ -87,8 +102,69 @@ export const getProfile = async (req, res) => {
 
     return res.status(500).json({
       success: false,
-      message: err.message,
+      message: "Unable to load your profile.",
     });
+  }
+};
+
+export const uploadProfileResume = async (req, res) => {
+  const contentTypes = {
+    ".pdf": "application/pdf",
+    ".doc": "application/msword",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  };
+  if (!req.file) {
+    return res.status(400).json({ success: false, message: "Choose a resume file to upload." });
+  }
+
+  const extension = path.extname(req.file.originalname).toLowerCase();
+  const contentType = contentTypes[extension];
+  if (!contentType || (req.file.mimetype !== contentType && req.file.mimetype !== "application/octet-stream")) {
+    return res.status(400).json({ success: false, message: "Only PDF, DOC and DOCX resumes are supported." });
+  }
+
+  const storagePath = `${req.user.id}/profile/${randomUUID()}${extension}`;
+  const fileName = req.file.originalname.slice(0, 255);
+
+  try {
+    const { error: uploadError } = await req.supabase.storage
+      .from("interview-resumes")
+      .upload(storagePath, req.file.buffer, { contentType, upsert: false });
+
+    if (uploadError) {
+      console.error("Profile resume upload failed:", uploadError);
+      return res.status(500).json({ success: false, message: "Unable to save your resume." });
+    }
+
+    const { data, error } = await req.supabase
+      .from("user_profiles")
+      .update({
+        resume_storage_path: storagePath,
+        resume_file_name: fileName,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("user_id", req.user.id)
+      .select("resume_file_name")
+      .single();
+
+    if (error) {
+      console.error("Profile resume record update failed:", error);
+      const { error: cleanupError } = await req.supabase.storage
+        .from("interview-resumes")
+        .remove([storagePath]);
+      if (cleanupError) {
+        console.error("Unable to remove unlinked profile resume:", cleanupError);
+      }
+      return res.status(500).json({ success: false, message: "The resume was uploaded but could not be linked to your profile." });
+    }
+
+    return res.status(201).json({
+      success: true,
+      resume: { fileName: data.resume_file_name },
+    });
+  } catch (error) {
+    console.error("Profile resume upload failed:", error);
+    return res.status(500).json({ success: false, message: "Unable to save your resume." });
   }
 };
 
@@ -99,12 +175,20 @@ export const getProfile = async (req, res) => {
 
 export const upsertProfile = async (req, res) => {
   try {
-    const { id, profile } = req.body;
+    const { id: requestedId, profile } = req.body || {};
+    const id = req.user?.id;
 
-    if (!id || !profile) {
+    if (!id || (requestedId && requestedId !== id)) {
+      return res.status(403).json({
+        success: false,
+        message: "You can only update your own profile.",
+      });
+    }
+
+    if (!profile || typeof profile !== "object" || Array.isArray(profile)) {
       return res.status(400).json({
         success: false,
-        message: "id and profile are required",
+        message: "A valid profile is required.",
       });
     }
 
@@ -152,7 +236,7 @@ export const upsertProfile = async (req, res) => {
     };
 
     // Ensure a user row exists for the foreign key.
-    const { data: existingUser, error: existingUserError } = await supabase
+    const { data: existingUser, error: existingUserError } = await req.supabase
       .from("users")
       .select("id")
       .eq("id", id)
@@ -161,35 +245,35 @@ export const upsertProfile = async (req, res) => {
     if (existingUserError) {
       console.error("User lookup error:", existingUserError);
 
-      return res.status(400).json({
+      return res.status(500).json({
         success: false,
-        message: existingUserError.message,
+        message: "Unable to save your profile.",
       });
     }
 
     if (!existingUser) {
-      const { error: createUserError } = await supabase
+      const { error: createUserError } = await req.supabase
         .from("users")
         .insert({
           id,
           name: profile.fullName || null,
-          email: profile.email || null,
+          email: req.user.email || null,
           profile_completed: true,
         });
 
       if (createUserError) {
         console.error("User create error:", createUserError);
 
-        return res.status(400).json({
+        return res.status(500).json({
           success: false,
-          message: createUserError.message,
+          message: "Unable to save your profile.",
         });
       }
     }
 
     // Insert profile if it doesn't exist,
     // update it if user_id already exists
-    const { data, error } = await supabase
+    const { data, error } = await req.supabase
       .from("user_profiles")
       .upsert(payload, {
         onConflict: "user_id",
@@ -200,14 +284,14 @@ export const upsertProfile = async (req, res) => {
     if (error) {
       console.error("Profile upsert error:", error);
 
-      return res.status(400).json({
+      return res.status(500).json({
         success: false,
-        message: error.message,
+        message: "Unable to save your profile.",
       });
     }
 
     // Optional: mark onboarding complete in users
-    const { error: userUpdateError } = await supabase
+    const { error: userUpdateError } = await req.supabase
       .from("users")
       .update({
         profile_completed: true,
@@ -219,6 +303,10 @@ export const upsertProfile = async (req, res) => {
         "Profile completed update error:",
         userUpdateError
       );
+      return res.status(500).json({
+        success: false,
+        message: "Your profile was saved, but its completion status could not be updated.",
+      });
     }
 
     return res.status(200).json({
@@ -231,7 +319,7 @@ export const upsertProfile = async (req, res) => {
 
     return res.status(500).json({
       success: false,
-      message: err.message,
+      message: "Unable to save your profile.",
     });
   }
 };

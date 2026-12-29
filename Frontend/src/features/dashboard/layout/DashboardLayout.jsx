@@ -1,12 +1,16 @@
 import { useState } from "react";
 import { Outlet } from "react-router-dom";
 import Sidebar from "../components/Sidebar";
+import { useTheme } from "../context/ThemeContext";
 
 const DashboardLayout = () => {
   const [collapsed, setCollapsed] = useState(false);
+  const { theme, setTheme } = useTheme();
   
   return (
-    <div className="min-h-screen bg-[#F7F3EB] text-slate-900">
+    <div
+      className="dashboard-shell min-h-screen bg-[#F7F3EB] text-slate-900"
+    >
       <Sidebar
         collapsed={collapsed}
         onToggleCollapse={() => setCollapsed((prev) => !prev)}
@@ -18,7 +22,7 @@ const DashboardLayout = () => {
         }`}
       >
         <div className="mx-auto w-full max-w-[1920px] px-4 py-6 md:px-6 lg:px-8">
-          <Outlet />
+          <Outlet context={{ theme, setTheme }} />
         </div>
       </main>
     </div>

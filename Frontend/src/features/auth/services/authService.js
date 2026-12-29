@@ -50,6 +50,14 @@ export const forgotPassword = async (email) => {
   return data;
 };
 
+export const updatePassword = async (password) => {
+  const { data, error } = await supabase.auth.updateUser({ password });
+
+  if (error) throw error;
+
+  return data;
+};
+
 export const signOut = async () => {
   const { error } = await supabase.auth.signOut();
 

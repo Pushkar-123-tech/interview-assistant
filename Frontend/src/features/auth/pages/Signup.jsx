@@ -6,11 +6,12 @@ import {
   FileSearch,
   MessageSquareText,
 } from "lucide-react";
+import ThemeToggle from "../components/ThemeToggle";
 
 const Signup = () => {
   return (
     <main
-      className="h-screen overflow-hidden bg-[#f5f2e9] text-[#02081f]"
+      className="relative h-screen overflow-hidden bg-[#f5f2e9] text-[#02081f]"
       style={{
         backgroundImage: `
           linear-gradient(rgba(15,23,42,0.035) 1px, transparent 1px),
@@ -19,6 +20,7 @@ const Signup = () => {
         backgroundSize: "34px 34px",
       }}
     >
+      <ThemeToggle />
       <div className="mx-auto grid h-full w-full max-w-[1320px] items-center gap-16 px-6 sm:px-10 lg:grid-cols-[1fr_440px] lg:px-14 xl:gap-24 xl:px-16">
         {/* =====================================================
             LEFT SIDE

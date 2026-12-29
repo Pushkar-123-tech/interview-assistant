@@ -1,19 +1,6 @@
-import {
-  ArrowRight,
-  BrainCircuit,
-  Code2,
-  Database,
-  Layers3,
-} from "lucide-react";
+import { BrainCircuit } from "lucide-react";
 
-const defaultSkills = [
-  { name: "Data Structures & Algorithms", score: 82, icon: BrainCircuit },
-  { name: "Java", score: 76, icon: Code2 },
-  { name: "React", score: 71, icon: Layers3 },
-  { name: "DBMS", score: 68, icon: Database },
-];
-
-const SkillPerformance = ({ skills = defaultSkills }) => {
+const SkillPerformance = ({ skills = [] }) => {
   const getLevel = (score) => {
     if (score >= 85) return "Excellent";
     if (score >= 70) return "Good";
@@ -28,18 +15,18 @@ const SkillPerformance = ({ skills = defaultSkills }) => {
             Performance
           </p>
           <h2 className="mt-1 text-xl font-black text-[#08142E]">
-            Skill Performance
+            Category Performance
           </h2>
         </div>
-        <button className="flex items-center gap-1 border border-[#D8D2C7] px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.18em] text-[#08142E] transition hover:border-[#FF5A1F] hover:text-[#FF5A1F]">
-          View All
-          <ArrowRight size={12} />
-        </button>
       </div>
 
-      <div className="space-y-3">
+      {skills.length === 0 ? (
+        <p className="border border-dashed border-[#D8D2C7] p-6 text-sm leading-6 text-[#64748B]">
+          Category scores will appear here when completed interview reports are available.
+        </p>
+      ) : <div className="space-y-3">
         {skills.map((skill) => {
-          const Icon = skill.icon;
+          const Icon = skill.icon || BrainCircuit;
           return (
             <div
               key={skill.name}
@@ -84,7 +71,7 @@ const SkillPerformance = ({ skills = defaultSkills }) => {
             </div>
           );
         })}
-      </div>
+      </div>}
     </div>
   );
 };

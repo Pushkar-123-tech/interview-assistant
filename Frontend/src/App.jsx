@@ -1,40 +1,49 @@
+import { lazy, Suspense } from "react";
 import {
   Navigate,
   Route,
   Routes,
 } from "react-router-dom";
+import RequireAuth from "./features/auth/components/RequireAuth";
+import ThemeProvider from "./features/dashboard/context/ThemeProvider";
 
 // =============================================
 // AUTH
 // =============================================
 
-import Login from "./features/auth/pages/Login";
-import Signup from "./features/auth/pages/Signup";
-import ForgotPassword from "./features/auth/pages/ForgotPassword";
-import Onboarding from "./features/auth/pages/Onboarding";
+const Login = lazy(() => import("./features/auth/pages/Login"));
+const Signup = lazy(() => import("./features/auth/pages/Signup"));
+const ForgotPassword = lazy(() => import("./features/auth/pages/ForgotPassword"));
+const ResetPassword = lazy(() => import("./features/auth/pages/ResetPassword"));
+const Onboarding = lazy(() => import("./features/auth/pages/Onboarding"));
 
 // =============================================
 // DASHBOARD
 // =============================================
 
-import DashboardLayout from "./features/dashboard/layout/DashboardLayout";
-import Overview from "./features/dashboard/pages/Overview";
-import Profile from "./features/dashboard/pages/Profile";
-import ResumeAnalyzer from "./features/dashboard/pages/ResumeAnalyzer";
+const DashboardLayout = lazy(() => import("./features/dashboard/layout/DashboardLayout"));
+const Overview = lazy(() => import("./features/dashboard/pages/Overview"));
+const Profile = lazy(() => import("./features/dashboard/pages/Profile"));
+const Settings = lazy(() => import("./features/dashboard/pages/Settings"));
+const ResumeAnalyzer = lazy(() => import("./features/dashboard/pages/ResumeAnalyzer"));
+const ResumeReviewHistoryPage = lazy(() => import("./features/dashboard/pages/ResumeReviewHistoryPage"));
 
 // =============================================
 // INTERVIEW
 // =============================================
 
-import MockInterview from "./features/interview/pages/MockInterview";
-import InterviewSetup from "./features/interview/pages/InterviewSetup";
-import DeviceCheck from "./features/interview/pages/DeviceCheck";
-import InterviewRoom from "./features/interview/pages/InterviewRoom";
-import InterviewComplete from "./features/interview/pages/InterviewComplete";
+const MockInterview = lazy(() => import("./features/interview/pages/MockInterview"));
+const InterviewSetupEntry = lazy(() => import("./features/interview/pages/InterviewSetupEntry"));
+const DeviceCheck = lazy(() => import("./features/interview/pages/DeviceCheck"));
+const InterviewRoom = lazy(() => import("./features/interview/pages/InterviewRoom"));
+const InterviewProcessing = lazy(() => import("./features/interview/pages/InterviewProcessing"));
+const InterviewComplete = lazy(() => import("./features/interview/pages/InterviewComplete"));
 
 function App() {
   return (
-    <Routes>
+    <ThemeProvider>
+      <Suspense fallback={<div className="flex min-h-screen items-center justify-center">Loading...</div>}>
+        <Routes>
       {/* =========================================
           ROOT
       ========================================= */}
@@ -58,8 +67,13 @@ function App() {
       />
 
       <Route
+        path="/reset-password"
+        element={<ResetPassword />}
+      />
+
+      <Route
         path="/onboarding"
-        element={<Onboarding />}
+        element={<RequireAuth><Onboarding /></RequireAuth>}
       />
 
       {/* =========================================
@@ -68,7 +82,7 @@ function App() {
 
       <Route
         path="/dashboard"
-        element={<DashboardLayout />}
+        element={<RequireAuth><DashboardLayout /></RequireAuth>}
       >
         {/* /dashboard */}
 
@@ -84,11 +98,21 @@ function App() {
           element={<Profile />}
         />
 
+        <Route
+          path="settings"
+          element={<Settings />}
+        />
+
         {/* /dashboard/resume */}
 
         <Route
           path="resume"
           element={<ResumeAnalyzer />}
+        />
+
+        <Route
+          path="resume/history"
+          element={<ResumeReviewHistoryPage />}
         />
 
         {/* /dashboard/interview */}
@@ -119,22 +143,32 @@ function App() {
 
       <Route
         path="/interview/setup"
-        element={<InterviewSetup />}
+        element={<RequireAuth><InterviewSetupEntry /></RequireAuth>}
       />
 
       <Route
         path="/interview/device-check"
-        element={<DeviceCheck />}
+        element={<RequireAuth><DeviceCheck /></RequireAuth>}
       />
 
       <Route
         path="/interview/room"
-        element={<InterviewRoom />}
+        element={<RequireAuth><InterviewRoom /></RequireAuth>}
+      />
+
+      <Route
+        path="/interview/processing"
+        element={<RequireAuth><InterviewProcessing /></RequireAuth>}
       />
 
       <Route
         path="/interview/complete"
-        element={<InterviewComplete />}
+        element={<RequireAuth><InterviewComplete /></RequireAuth>}
+      />
+
+      <Route
+        path="/interview/complete/:interviewId"
+        element={<RequireAuth><InterviewComplete /></RequireAuth>}
       />
 
       {/* =========================================
@@ -150,7 +184,9 @@ function App() {
           />
         }
       />
-    </Routes>
+        </Routes>
+      </Suspense>
+    </ThemeProvider>
   );
 }
 

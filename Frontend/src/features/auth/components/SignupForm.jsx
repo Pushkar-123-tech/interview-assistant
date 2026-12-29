@@ -28,6 +28,7 @@ const SignupForm = () => {
     useState(false);
 
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(false);
 
   // -------------------------------------------------------
@@ -74,14 +75,19 @@ const SignupForm = () => {
     try {
       setLoading(true);
       setError("");
+      setNotice("");
 
-      await signUp({
+      const { session } = await signUp({
         name: form.name.trim(),
         email: form.email.trim(),
         password: form.password,
       });
 
-      navigate("/onboarding");
+      if (session) {
+        navigate("/onboarding");
+      } else {
+        setNotice("Account created. Check your email to confirm it, then sign in to continue.");
+      }
     } catch (err) {
       setError(
         err.message || "Unable to create account."
@@ -200,6 +206,16 @@ const SignupForm = () => {
                          text-red-600"
             >
               {error}
+            </div>
+          )}
+
+          {notice && (
+            <div
+              role="status"
+              className="border border-green-200 bg-green-50
+                         px-4 py-2.5 text-[13px] text-green-700"
+            >
+              {notice}
             </div>
           )}
 

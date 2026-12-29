@@ -1,17 +1,17 @@
 const Metric = ({ label, value, status }) => {
   return (
-    <div className="flex items-center justify-between border-b border-black/5 py-2 last:border-b-0">
-      <span className="text-xs text-black/55">
+    <div className="flex items-center justify-between border-b border-zinc-200 py-2 last:border-b-0">
+      <span className="text-xs text-zinc-500">
         {label}
       </span>
 
       <span
         className={`text-xs font-semibold ${
           status === "good"
-            ? "text-orange-600"
+            ? "text-green-700"
             : status === "bad"
-              ? "text-red-500"
-              : "text-black"
+              ? "text-red-700"
+              : "text-zinc-900"
         }`}
       >
         {value}
@@ -20,15 +20,52 @@ const Metric = ({ label, value, status }) => {
   );
 };
 
-const CameraDebugPanel = ({ metrics }) => {
-  if (!metrics) {
+const CameraDebugPanel = ({
+  metrics,
+  enabled = true,
+  phoneDetectionEnabled = enabled,
+}) => {
+  if (!enabled && phoneDetectionEnabled) {
+    const detectorStatus = metrics?.phoneDetectionAvailable
+      ? "READY"
+      : metrics?.timestamp
+        ? "UNAVAILABLE"
+        : "INITIALIZING";
+
     return (
-      <div className="mt-3 rounded-xl border border-black/10 bg-white p-4">
-        <div className="text-sm font-semibold text-black">
-          Camera Debug
+      <div className="mt-3 rounded-xl border border-zinc-200 bg-white p-4 shadow-sm">
+        <div className="mb-3">
+          <h3 className="text-sm font-semibold text-zinc-900">
+            Mobile phone detection
+          </h3>
+          <p className="text-[11px] text-zinc-500">
+            Runs on-device while your camera is on
+          </p>
+        </div>
+        <Metric
+          label="Phone detector"
+          value={detectorStatus}
+          status={metrics?.phoneDetectionAvailable ? "good" : "bad"}
+        />
+        <Metric
+          label="Mobile phone detected"
+          value={metrics?.phoneDetected
+            ? `YES (${Math.round(metrics.phoneConfidence * 100)}%)`
+            : "NO"}
+          status={metrics?.phoneDetected ? "bad" : "good"}
+        />
+      </div>
+    );
+  }
+
+  if (!metrics?.timestamp) {
+    return (
+      <div className="mt-3 rounded-xl border border-zinc-200 bg-white p-4">
+        <div className="text-sm font-semibold text-zinc-900">
+          Camera analysis
         </div>
 
-        <div className="mt-2 text-xs text-black/50">
+        <div className="mt-2 text-xs text-zinc-500">
           Waiting for camera analysis...
         </div>
       </div>
@@ -36,23 +73,33 @@ const CameraDebugPanel = ({ metrics }) => {
   }
 
   return (
-    <div className="mt-3 rounded-xl border border-black/10 bg-white p-4 shadow-sm">
+    <div className="mt-3 rounded-xl border border-zinc-200 bg-white p-4 shadow-sm">
       <div className="mb-3 flex items-center justify-between">
         <div>
-          <h3 className="text-sm font-semibold text-black">
-            Camera Behavior Debug
+          <h3 className="text-sm font-semibold text-zinc-900">
+            Camera analysis
           </h3>
 
-          <p className="text-[11px] text-black/45">
-            Development metrics
+          <p className="text-[11px] text-zinc-500">
+            On-device estimates from sampled frames
           </p>
         </div>
 
-        <div className="rounded-full bg-orange-50 px-2 py-1 text-[10px] font-semibold text-orange-600">
-          DEV
+        <div className="rounded-full bg-zinc-100 px-2 py-1 text-[10px] font-semibold text-zinc-600">
+          LIVE
         </div>
       </div>
 
+      <Metric
+        label="Phone detector"
+        value={metrics.phoneDetectionAvailable ? "READY" : "UNAVAILABLE"}
+        status={metrics.phoneDetectionAvailable ? "good" : "bad"}
+      />
+      <Metric
+        label="Mobile phone detected"
+        value={metrics.phoneDetected ? `YES (${Math.round(metrics.phoneConfidence * 100)}%)` : "NO"}
+        status={metrics.phoneDetected ? "bad" : "good"}
+      />
       <Metric
         label="Face detected"
         value={metrics.faceDetected ? "YES" : "NO"}

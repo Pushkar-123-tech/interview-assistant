@@ -26,6 +26,7 @@ export default function LiveAudioBehavior({
   active,
   error,
   listening,
+  onMetricsChange,
 }) {
   const [metrics, setMetrics] = useState(EMPTY_METRICS);
   const activityRef = useRef(createVoiceActivityState());
@@ -83,6 +84,10 @@ export default function LiveAudioBehavior({
     animationFrame = requestAnimationFrame(update);
     return () => cancelAnimationFrame(animationFrame);
   }, [active, analyser]);
+
+  useEffect(() => {
+    onMetricsChange?.(metrics, listening);
+  }, [listening, metrics, onMetricsChange]);
 
   const activityLabel = !active
     ? "Microphone unavailable"
@@ -190,7 +195,7 @@ export default function LiveAudioBehavior({
 
           <p className="flex items-center gap-1.5 text-[10px] text-zinc-400">
             <Activity className="h-3 w-3" />
-            Audio is analyzed locally in your browser.
+            Audio is analyzed locally; only speaking time and pause counts are saved.
           </p>
         </>
       )}

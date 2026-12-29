@@ -1,9 +1,10 @@
 import { useCallback } from "react";
 
 const useSpeechSynthesis = () => {
-  const speak = useCallback((text) => {
+  const speak = useCallback((text, onComplete) => {
     if (!("speechSynthesis" in window)) {
       console.error("Speech synthesis is not supported.");
+      onComplete?.();
       return;
     }
 
@@ -14,6 +15,8 @@ const useSpeechSynthesis = () => {
     utterance.rate = 1;
     utterance.pitch = 1;
     utterance.lang = "en-US";
+    utterance.onend = onComplete;
+    utterance.onerror = onComplete;
 
     window.speechSynthesis.speak(utterance);
   }, []);

@@ -42,6 +42,7 @@ export default function InfoForm() {
     primaryLanguage: "Java",
     skillLevel: "Intermediate",
     skills: [],
+    resumeFileName: "",
   });
 
   const [skillInput, setSkillInput] = useState("");
@@ -50,7 +51,7 @@ export default function InfoForm() {
   const [profileLoading, setProfileLoading] = useState(true);
 
   const inputClass =
-    "w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100";
+    "w-full border border-slate-300 bg-[#FFFDF8] px-4 py-3 text-sm text-[#02081F] outline-none transition focus:border-[#FF4B16] focus:ring-2 focus:ring-[#FF4B16]/10";
 
   const labelClass =
     "mb-2 block text-sm font-medium text-slate-700";
@@ -62,25 +63,12 @@ export default function InfoForm() {
   useEffect(() => {
     const loadProfile = async () => {
       try {
-        let session = await getCurrentSession();
+        const session = await getCurrentSession();
         let user = session?.user;
 
-        if (!user) {
-          const storedUser = localStorage.getItem("edi-user");
-
-          if (!storedUser) {
-            console.log("No authenticated user available.");
-            return;
-          }
-
-          const parsedUser = JSON.parse(storedUser);
-
-          if (!parsedUser?.id) {
-            console.log("User ID not found.");
-            return;
-          }
-
-          user = parsedUser;
+        if (!user?.id || !session.access_token) {
+          navigate("/login", { replace: true });
+          return;
         }
 
         // Prefill details from authentication
@@ -97,14 +85,14 @@ export default function InfoForm() {
             previous.email,
         }));
 
-        if (!user?.id) {
-          console.log("User ID not found.");
-          return;
-        }
-
         // Fetch existing profile
         const response = await fetch(
-          `${API_URL}/api/profile/${user.id}`
+          `${API_URL}/api/profile/${user.id}`,
+          {
+            headers: {
+              Authorization: `Bearer ${session.access_token}`,
+            },
+          }
         );
 
         const data = await response.json();
@@ -140,7 +128,7 @@ export default function InfoForm() {
     };
 
     loadProfile();
-  }, [API_URL]);
+  }, [API_URL, navigate]);
 
   // -------------------------------------------------------
   // NORMAL INPUT CHANGE
@@ -258,27 +246,9 @@ export default function InfoForm() {
       setLoading(true);
 
       const session = await getCurrentSession();
-      let user = session?.user;
-
-      if (!user) {
-        const storedUser =
-          localStorage.getItem("edi-user");
-
-        if (!storedUser) {
-          throw new Error(
-            "User not found. Please login again."
-          );
-        }
-
-        const parsedUser = JSON.parse(storedUser);
-
-        if (!parsedUser?.id) {
-          throw new Error(
-            "User ID not found. Please login again."
-          );
-        }
-
-        user = parsedUser;
+      const user = session?.user;
+      if (!user?.id || !session.access_token) {
+        throw new Error("Please sign in again to save your profile.");
       }
 
       // -----------------------------------------------
@@ -292,6 +262,7 @@ export default function InfoForm() {
 
           headers: {
             "Content-Type": "application/json",
+            Authorization: `Bearer ${session.access_token}`,
           },
 
           body: JSON.stringify({
@@ -310,26 +281,27 @@ export default function InfoForm() {
         );
       }
 
-      // -----------------------------------------------
-      // RESUME
-      // -----------------------------------------------
-
-      /*
-       * Currently we only keep the selected resume
-       * on the frontend.
-       *
-       * Later you should upload it through:
-       *
-       * POST /api/resume/upload
-       *
-       * using FormData.
-       */
-
       if (resume) {
-        console.log(
-          "Selected resume:",
-          resume.name
-        );
+        const resumeForm = new FormData();
+        resumeForm.append("resume", resume);
+        const resumeResponse = await fetch(`${API_URL}/api/profile/resume`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${session.access_token}`,
+          },
+          body: resumeForm,
+        });
+        const resumeData = await resumeResponse.json();
+        if (!resumeResponse.ok || !resumeData.success) {
+          throw new Error(
+            `Your profile was saved, but the resume could not be uploaded: ${resumeData.message || "Please try again."}`
+          );
+        }
+        setFormData((previous) => ({
+          ...previous,
+          resumeFileName: resumeData.resume.fileName,
+        }));
+        setResume(null);
       }
 
       // -----------------------------------------------
@@ -372,9 +344,9 @@ export default function InfoForm() {
 
   if (profileLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50">
+      <div className="flex min-h-screen items-center justify-center bg-[#F7F3EB]">
         <div className="text-center">
-          <div className="mx-auto mb-4 h-10 w-10 animate-spin rounded-full border-4 border-slate-200 border-t-indigo-600" />
+          <div className="mx-auto mb-4 h-10 w-10 animate-spin rounded-full border-4 border-slate-200 border-t-[#FF5A1F]" />
 
           <p className="text-sm text-slate-500">
             Loading your profile...
@@ -389,17 +361,23 @@ export default function InfoForm() {
   // -------------------------------------------------------
 
   return (
-    <div className="min-h-screen bg-slate-50 px-4 py-10">
+    <div
+      className="min-h-screen bg-[#F7F3EB] px-4 py-10"
+      style={{
+        backgroundImage: "linear-gradient(rgba(15,23,42,0.025) 1px, transparent 1px), linear-gradient(90deg, rgba(15,23,42,0.025) 1px, transparent 1px)",
+        backgroundSize: "34px 34px",
+      }}
+    >
       <div className="mx-auto max-w-5xl">
 
         {/* HEADER */}
 
         <div className="mb-8">
-          <p className="mb-2 text-sm font-semibold text-indigo-600">
+          <p className="mb-2 text-sm font-semibold uppercase tracking-[0.18em] text-[#E94716]">
             Interview Assistant
           </p>
 
-          <h1 className="text-3xl font-bold text-slate-900">
+          <h1 className="text-3xl font-black tracking-tight text-[#08142E]">
             Complete Your Profile
           </h1>
 
@@ -422,7 +400,7 @@ export default function InfoForm() {
 
             <div className="mb-6 flex items-center gap-3">
 
-              <div className="rounded-xl bg-indigo-50 p-3 text-indigo-600">
+              <div className="rounded-xl bg-[#FFF2EC] p-3 text-[#E94716]">
                 <User size={22} />
               </div>
 
@@ -521,7 +499,7 @@ export default function InfoForm() {
 
             <div className="mb-6 flex items-center gap-3">
 
-              <div className="rounded-xl bg-indigo-50 p-3 text-indigo-600">
+              <div className="rounded-xl bg-[#FFF2EC] p-3 text-[#E94716]">
                 <GraduationCap size={22} />
               </div>
 
@@ -717,7 +695,7 @@ export default function InfoForm() {
 
             <div className="mb-6 flex items-center gap-3">
 
-              <div className="rounded-xl bg-indigo-50 p-3 text-indigo-600">
+              <div className="rounded-xl bg-[#FFF2EC] p-3 text-[#E94716]">
                 <BriefcaseBusiness size={22} />
               </div>
 
@@ -957,7 +935,7 @@ export default function InfoForm() {
                   {formData.skills.map((skill) => (
                     <div
                       key={skill}
-                      className="flex items-center gap-2 rounded-full bg-indigo-50 px-3 py-1.5 text-sm font-medium text-indigo-700"
+                      className="flex items-center gap-2 rounded-full bg-[#FFF2EC] px-3 py-1.5 text-sm font-medium text-[#B83B15]"
                     >
                       {skill}
 
@@ -966,7 +944,7 @@ export default function InfoForm() {
                         onClick={() =>
                           removeSkill(skill)
                         }
-                        className="text-indigo-400 transition hover:text-indigo-700"
+                        className="text-[#E94716] transition hover:text-[#FF4B16]"
                         aria-label={`Remove ${skill}`}
                       >
                         <X size={15} />
@@ -989,7 +967,7 @@ export default function InfoForm() {
 
             <div className="mb-5 flex items-center gap-3">
 
-              <div className="rounded-xl bg-indigo-50 p-3 text-indigo-600">
+              <div className="rounded-xl bg-[#FFF2EC] p-3 text-[#E94716]">
                 <FileText size={22} />
               </div>
 
@@ -1000,15 +978,14 @@ export default function InfoForm() {
                 </h2>
 
                 <p className="text-sm text-slate-500">
-                  Upload your resume for personalized
-                  interview questions.
+                  Keep a private copy of your resume on your profile.
                 </p>
 
               </div>
 
             </div>
 
-            <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-200 px-6 py-10 text-center transition hover:border-indigo-300 hover:bg-indigo-50/40">
+            <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-200 px-6 py-10 text-center transition hover:border-[#FF5A1F] hover:bg-[#FFF2EC]/40">
 
               <FileText
                 className="mb-3 text-slate-400"
@@ -1018,7 +995,7 @@ export default function InfoForm() {
               <span className="font-medium text-slate-800">
                 {resume
                   ? resume.name
-                  : "Choose your resume"}
+                  : formData.resumeFileName || "Choose your resume"}
               </span>
 
               <span className="mt-1 text-sm text-slate-500">
@@ -1091,7 +1068,7 @@ export default function InfoForm() {
             <button
               type="submit"
               disabled={loading}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-7 py-3.5 font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#FF5A1F] px-7 py-3.5 font-semibold text-white shadow-sm transition hover:bg-[#E94716] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
             >
 
               <CheckCircle2 size={19} />

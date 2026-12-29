@@ -9,13 +9,23 @@ export const useAuth = () => {
     let mounted = true;
 
     const loadUser = async () => {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
+      try {
+        const {
+          data: { session },
+          error,
+        } = await supabase.auth.getSession();
+        if (error) throw error;
 
-      if (mounted) {
-        setUser(session?.user ?? null);
-        setLoading(false);
+        if (mounted) {
+          setUser(session?.user ?? null);
+          setLoading(false);
+        }
+      } catch (error) {
+        console.error("Unable to restore the authentication session:", error);
+        if (mounted) {
+          setUser(null);
+          setLoading(false);
+        }
       }
     };
 

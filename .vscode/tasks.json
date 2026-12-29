@@ -1,0 +1,73 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Start Backend API",
+      "type": "npm",
+      "script": "dev",
+      "path": "Backend",
+      "isBackground": true,
+      "problemMatcher": [],
+      "presentation": {
+        "group": "project",
+        "panel": "dedicated",
+        "focus": false
+      }
+    },
+    {
+      "label": "Start Interview Worker",
+      "type": "npm",
+      "script": "worker",
+      "path": "Backend",
+      "isBackground": true,
+      "problemMatcher": [],
+      "presentation": {
+        "group": "project",
+        "panel": "dedicated",
+        "focus": false
+      }
+    },
+    {
+      "label": "Start Resume Analysis Worker",
+      "type": "shell",
+      "command": "node src/workers/resumeAnalysisWorker.js",
+      "options": {
+        "cwd": "${workspaceFolder}/Backend"
+      },
+      "isBackground": true,
+      "problemMatcher": [],
+      "presentation": {
+        "group": "project",
+        "panel": "dedicated",
+        "focus": false
+      }
+    },
+    {
+      "label": "Start Frontend",
+      "type": "npm",
+      "script": "dev",
+      "path": "Frontend",
+      "isBackground": true,
+      "problemMatcher": [],
+      "presentation": {
+        "group": "project",
+        "panel": "dedicated",
+        "focus": true
+      }
+    },
+    {
+      "label": "Start Full Project",
+      "dependsOn": [
+        "Start Backend API",
+        "Start Interview Worker",
+        "Start Resume Analysis Worker",
+        "Start Frontend"
+      ],
+      "dependsOrder": "parallel",
+      "problemMatcher": [],
+      "runOptions": {
+        "instanceLimit": 1
+      }
+    }
+  ]
+}

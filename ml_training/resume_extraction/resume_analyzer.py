@@ -11,6 +11,7 @@ from transformers import AutoModelForTokenClassification, AutoTokenizer
 
 ROOT = Path(__file__).resolve().parents[2]
 MODEL_PATH = ROOT / "ml_models" / "skill_ner_model"
+ANALYZER_VERSION = "1.0.0"
 VOCABULARY_PATH = ROOT / "ml_training" / "resume_extraction" / "final_training_data" / "master_skill_vocabulary.csv"
 SECTION_NAMES = ("experience", "education", "skills", "projects", "summary", "certifications", "achievements")
 REPORT_SECTIONS = (
@@ -589,13 +590,19 @@ def build_quality_report(text, skills, section_data, details):
         {"name": "Measurable outcomes", "value": quantified_examples or "None detected",
          "meaning": "Examples of numeric result signals found in the resume text."},
     ]
-    ats_explanation = (
-        "No job description was supplied, so role-specific ATS scoring is unavailable."
-        if not jd_total else
-        f"Required skills carry {REQUIRED_SKILL_WEIGHT}x weight and Preferred skills carry 1x. "
-        f"{len(missing_required)} Required and {len(missing_preferred)} Preferred skill(s) are unmatched. "
-        "Education match is reported separately and does not change the skill-weighted ATS score."
-    )
+    if not details["hasJobDescription"]:
+        ats_explanation = "No job description was supplied, so role-specific ATS scoring is unavailable."
+    elif not jd_total:
+        ats_explanation = (
+            "A job description was supplied, but no required or preferred skills were recognized "
+            "in the skill vocabulary, so role-specific ATS scoring is unavailable."
+        )
+    else:
+        ats_explanation = (
+            f"Required skills carry {REQUIRED_SKILL_WEIGHT}x weight and Preferred skills carry 1x. "
+            f"{len(missing_required)} Required and {len(missing_preferred)} Preferred skill(s) are unmatched. "
+            "Education match is reported separately and does not change the skill-weighted ATS score."
+        )
     return {
         "document": {
             "wordCount": word_count,
@@ -625,6 +632,8 @@ def build_quality_report(text, skills, section_data, details):
             "projectBulletCount": project_bullets,
         },
         "model": {
+            "analyzerVersion": ANALYZER_VERSION,
+            "skillModel": MODEL_PATH.name,
             "detectedSkillCount": skills_count,
             "nerDetectedSkillCount": sum(skill.get("source") == "NER model" for skill in skills),
             "vocabularyRecoveredSkillCount": sum(skill.get("source") == "Master vocabulary" for skill in skills),
@@ -811,6 +820,7 @@ def analyze(text: str, job_description: str):
     }
 
     return {
+        "resumeText": text,
         "textLength": len(text),
         "skills": skills,
         "resumeDetectedSkills": resume_detected_skills,
@@ -846,10 +856,14 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--file", required=True)
     parser.add_argument("--job-description", default="")
+    parser.add_argument("--extract-only", action="store_true")
     args = parser.parse_args()
     text = extract_text(Path(args.file))
     if not text.strip():
         raise ValueError("No readable text was found in the uploaded resume.")
+    if args.extract_only:
+        print(json.dumps({"resumeText": clean_resume_text(text)}))
+        return
     print(json.dumps(analyze(text, args.job_description)))
 
 

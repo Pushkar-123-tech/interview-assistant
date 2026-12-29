@@ -95,6 +95,7 @@ const DeviceCheck = () => {
     microphoneReady,
     microphoneError,
     checkMicrophone,
+    stopMicrophone,
     analyser,
   } = useMicrophone();
 
@@ -206,11 +207,6 @@ const DeviceCheck = () => {
   ======================================================= */
 
   const canContinue =
-    cameraReady &&
-    microphoneReady &&
-    lightingGood &&
-    backgroundClear &&
-    noiseGood &&
     isOnline &&
     pageVisible;
 
@@ -220,6 +216,7 @@ const DeviceCheck = () => {
 
   const handleBack = () => {
     stopCamera();
+    stopMicrophone();
     navigate("/interview/setup");
   };
 
@@ -233,6 +230,7 @@ const DeviceCheck = () => {
     }
 
     stopCamera();
+    stopMicrophone();
 
     try {
       if (
@@ -294,7 +292,7 @@ const DeviceCheck = () => {
           </h1>
 
           <p className="mt-1.5 text-sm text-zinc-500">
-            Let's make sure everything is working properly.
+            Camera and microphone are optional. If either permission is unavailable, you can continue with the devices you have or type your answers.
           </p>
 
         </div>
@@ -479,7 +477,7 @@ const DeviceCheck = () => {
 
           {/* Check Again */}
 
-          {!canContinue && (
+          {(!canContinue || !cameraReady || !microphoneReady) && (
             <button
               type="button"
               onClick={checkDevices}
@@ -490,6 +488,13 @@ const DeviceCheck = () => {
                 ? "Checking devices..."
                 : "Check devices again"}
             </button>
+          )}
+          {(!cameraReady || !microphoneReady) && (
+            <p className="mb-4 max-w-lg text-center text-xs leading-5 text-zinc-500" role="status">
+              {!microphoneReady
+                ? "Audio input is unavailable; the interview room will use text answers."
+                : "Camera analysis is unavailable; the interview will continue without video signals."}
+            </p>
           )}
 
           {/* Continue */}

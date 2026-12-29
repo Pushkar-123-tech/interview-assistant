@@ -64,12 +64,20 @@ const LoginForm = () => {
       localStorage.setItem("edi-user", JSON.stringify(user));
 
       const profileResponse = await fetch(
-        `${API_URL}/api/profile/${user.id}`
+        `${API_URL}/api/profile/${user.id}`,
+        {
+          headers: {
+            Authorization: `Bearer ${session.access_token}`,
+          },
+        }
       );
 
-      if (!profileResponse.ok) {
+      if (profileResponse.status === 404) {
         navigate("/onboarding");
         return;
+      }
+      if (!profileResponse.ok) {
+        throw new Error("Unable to load your profile. Please try again.");
       }
 
       const profileData = await profileResponse.json();
@@ -227,7 +235,7 @@ const LoginForm = () => {
               <Link
                 to="/forgot-password"
                 className="cursor-pointer text-[13px] font-medium
-                           text-indigo-600 transition-colors duration-200
+                           text-[#e94716] transition-colors duration-200
                            hover:text-[#ff4b16]"
               >
                 Forgot password?

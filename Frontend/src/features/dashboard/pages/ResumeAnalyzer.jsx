@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Brain,
   CheckCircle2,
+  Clock3,
   FileText,
+  History,
   LoaderCircle,
   Sparkles,
   Target,
@@ -10,56 +12,243 @@ import {
   Upload,
   X,
 } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { getCurrentSession } from "../../auth/services/authService";
+
+const runResumeAnalysis = (body, accessToken, onUploadProgress, onUploadComplete) =>
+  new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${import.meta.env.VITE_API_URL || "http://localhost:5000"}/api/resume/analyze`);
+    xhr.setRequestHeader("Authorization", `Bearer ${accessToken}`);
+    xhr.upload.addEventListener("progress", (event) => {
+      if (event.lengthComputable) {
+        onUploadProgress(Math.round((event.loaded / event.total) * 100));
+      }
+    });
+    xhr.upload.addEventListener("load", () => {
+      onUploadProgress(100);
+      onUploadComplete();
+    });
+    xhr.addEventListener("load", () => {
+      let data;
+      try {
+        data = JSON.parse(xhr.responseText);
+      } catch {
+        reject(new Error("The server returned an invalid response."));
+        return;
+      }
+
+      if (xhr.status < 200 || xhr.status >= 300 || !data.success) {
+        reject(new Error([data.message || "Analysis failed.", data.hint, data.details].filter(Boolean).join(" ")));
+        return;
+      }
+      resolve(data);
+    });
+    xhr.addEventListener("error", () => reject(new Error("Unable to reach the resume analysis service.")));
+    xhr.addEventListener("abort", () => reject(new Error("Resume analysis was cancelled.")));
+    xhr.send(body);
+  });
+
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
+const wait = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+
+const pollResumeAnalysis = async (jobId, accessToken) => {
+  const deadline = Date.now() + 15 * 60 * 1000;
+  while (Date.now() < deadline) {
+    const response = await fetch(
+      `${API_URL}/api/resume/analysis-jobs/${encodeURIComponent(jobId)}`,
+      { headers: { Authorization: `Bearer ${accessToken}` } },
+    );
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.success) {
+      throw new Error(data.message || "Unable to load resume analysis status.");
+    }
+    if (data.job.status === "completed" && data.review) return data;
+    if (data.job.status === "failed") {
+      const error = new Error(data.job.error || "Resume analysis failed. Please try again.");
+      error.name = "ResumeAnalysisFailed";
+      throw error;
+    }
+    await wait(1500);
+  }
+  throw new Error("Resume analysis is still running. Return to this page to check its status.");
+};
+
+const formatElapsed = (seconds) => {
+  const minutes = Math.floor(seconds / 60);
+  return `${minutes}:${String(seconds % 60).padStart(2, "0")}`;
+};
+
+const formatProcessingTime = (milliseconds) => `${(milliseconds / 1000).toFixed(1)} sec`;
 
 const ResumeAnalyzer = () => {
+  const navigate = useNavigate();
   const [resume, setResume] = useState(null);
   const [analysis, setAnalysis] = useState(null);
+  const [reviewId, setReviewId] = useState(null);
+  const [targetRole, setTargetRole] = useState("");
   const [jobDescription, setJobDescription] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
+  const [scanState, setScanState] = useState("ready");
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [processingMetrics, setProcessingMetrics] = useState(null);
+  const startedAt = useRef(null);
   const report = analysis?.report;
 
-  const handleFile = async (event) => {
+  useEffect(() => {
+    let active = true;
+    const resumeActiveJob = async () => {
+      try {
+        const session = await getCurrentSession();
+        if (!session?.access_token) return;
+        let jobId = sessionStorage.getItem("activeResumeAnalysisJobId");
+        if (!jobId) {
+          const response = await fetch(`${API_URL}/api/resume/analysis-jobs/active`, {
+            headers: { Authorization: `Bearer ${session.access_token}` },
+          });
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok || !data.success) {
+            throw new Error(data.message || "Unable to check for an active resume scan.");
+          }
+          jobId = data.job?.id;
+        }
+        if (!jobId) return;
+
+        setLoading(true);
+        setScanState("processing");
+        startedAt.current = Date.now();
+        sessionStorage.setItem("activeResumeAnalysisJobId", jobId);
+        const result = await pollResumeAnalysis(jobId, session.access_token);
+        if (!active) return;
+        setAnalysis(result.review.analysis);
+        setReviewId(result.review.id);
+        setProcessingMetrics(result.review.analysis?.processing || null);
+        setScanState("complete");
+        sessionStorage.removeItem("activeResumeAnalysisJobId");
+      } catch (requestError) {
+        if (!active) return;
+        setError(requestError.message);
+        setScanState("error");
+        if (requestError.name === "ResumeAnalysisFailed") {
+          sessionStorage.removeItem("activeResumeAnalysisJobId");
+        }
+      } finally {
+        if (active) {
+          if (startedAt.current) {
+            setElapsedSeconds(Math.ceil((Date.now() - startedAt.current) / 1000));
+          }
+          startedAt.current = null;
+          setLoading(false);
+        }
+      }
+    };
+
+    resumeActiveJob();
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!loading) return undefined;
+
+    const timer = setInterval(() => {
+      if (startedAt.current) {
+        setElapsedSeconds(Math.floor((Date.now() - startedAt.current) / 1000));
+      }
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [loading]);
+
+  const handleFile = (event) => {
     const file = event.target.files?.[0];
 
     if (!file) return;
 
     if (!/[.](pdf|docx)$/i.test(file.name)) {
-      alert("Please upload a PDF or DOCX file.");
+      setError("Please upload a PDF or DOCX file.");
       event.target.value = "";
       return;
     }
 
     if (file.size > 10 * 1024 * 1024) {
-      alert("Resume must be smaller than 10 MB.");
+      setError("Resume must be smaller than 10 MB.");
       event.target.value = "";
       return;
     }
 
     setResume(file);
     setAnalysis(null);
+    setReviewId(null);
     setError("");
+    setScanState("ready");
+    setUploadProgress(0);
+    setElapsedSeconds(0);
+    setProcessingMetrics(null);
+  };
+
+  const handleScan = async () => {
+    if (!resume || loading) return;
+
     setLoading(true);
+    setError("");
+    setAnalysis(null);
+    setScanState("uploading");
+    setUploadProgress(0);
+    setElapsedSeconds(0);
+    setProcessingMetrics(null);
+    startedAt.current = Date.now();
+
     try {
       const body = new FormData();
-      body.append("resume", file);
+      body.append("resume", resume);
+      body.append("targetRole", targetRole);
       body.append("jobDescription", jobDescription);
-      const response = await fetch(`${API_URL}/api/resume/analyze`, { method: "POST", body });
-      const data = await response.json();
-      if (!response.ok || !data.success) throw new Error(data.message || "Analysis failed.");
-      setAnalysis(data);
+      const session = await getCurrentSession();
+      if (!session?.access_token) {
+        throw new Error("Please sign in again before analyzing a resume.");
+      }
+      const queuedJob = await runResumeAnalysis(
+        body,
+        session.access_token,
+        setUploadProgress,
+        () => setScanState("processing"),
+      );
+      if (!queuedJob.jobId) {
+        throw new Error("The resume scan was accepted but no job ID was returned.");
+      }
+      sessionStorage.setItem("activeResumeAnalysisJobId", queuedJob.jobId);
+      const result = await pollResumeAnalysis(queuedJob.jobId, session.access_token);
+      setAnalysis(result.review.analysis);
+      setReviewId(result.review.id);
+      setProcessingMetrics(result.review.analysis?.processing || null);
+      sessionStorage.removeItem("activeResumeAnalysisJobId");
+      setScanState("complete");
     } catch (requestError) {
       setError(requestError.message);
+      setScanState("error");
+      if (requestError.name === "ResumeAnalysisFailed") {
+        sessionStorage.removeItem("activeResumeAnalysisJobId");
+      }
     } finally {
+      if (startedAt.current) {
+        setElapsedSeconds(Math.ceil((Date.now() - startedAt.current) / 1000));
+      }
+      startedAt.current = null;
       setLoading(false);
     }
   };
 
   const removeResume = () => {
+    if (loading) return;
     setResume(null);
     setAnalysis(null);
+    setReviewId(null);
     setError("");
+    setScanState("ready");
+    setUploadProgress(0);
+    setElapsedSeconds(0);
+    setProcessingMetrics(null);
   };
 
   return (
@@ -78,14 +267,35 @@ const ResumeAnalyzer = () => {
                 Upload your resume for trained-model skill extraction, ATS scoring, and keyword coverage.
               </p>
             </div>
-            <div className="rounded-2xl border border-[#D8D2C7] bg-[#F7F3EB] px-4 py-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={() => navigate("/dashboard/resume/history")}
+                className="inline-flex items-center gap-2 border border-[#D8D2C7] bg-[#F7F3EB] px-4 py-3 text-sm font-semibold text-[#08142E] transition hover:border-[#FF5A1F] hover:text-[#FF5A1F]"
+              >
+                <History size={16} />
+                Scan history
+              </button>
+              <div className="rounded-2xl border border-[#D8D2C7] bg-[#F7F3EB] px-4 py-3">
               <div className="flex items-center gap-2">
                 <Sparkles size={16} className="text-[#FF5A1F]" />
                 <span className="text-sm font-semibold text-[#08142E]">Instant feedback</span>
               </div>
+              </div>
             </div>
           </div>
         </header>
+
+        {loading && !resume && (
+          <p className="mb-6 border border-[#D8D2C7] bg-[#FFFDF8] p-4 text-sm text-[#475569]" role="status">
+            Reconnecting to your saved resume scan...
+          </p>
+        )}
+        {error && !resume && scanState === "error" && (
+          <p className="mb-6 border border-red-200 bg-red-50 p-4 text-sm text-red-700" role="alert">
+            {error}
+          </p>
+        )}
 
         <div className="grid gap-6 xl:grid-cols-[1.05fr_0.95fr]">
           <section className="rounded-[24px] border border-[#D8D2C7] bg-[#FFFDF8] p-6 shadow-[0_16px_40px_rgba(15,23,42,0.04)]">
@@ -95,9 +305,33 @@ const ResumeAnalyzer = () => {
                 <p className="mt-1 text-sm text-[#64748B]">
                   Add your resume to generate tailored insights.
                 </p>
+                <input
+                  type="text"
+                  value={targetRole}
+                  disabled={loading}
+                  onChange={(event) => {
+                    setTargetRole(event.target.value);
+                    setAnalysis(null);
+                    setReviewId(null);
+                    setError("");
+                    setProcessingMetrics(null);
+                    setScanState("ready");
+                  }}
+                  maxLength={120}
+                  placeholder="Target role (optional, e.g. Frontend Engineer)"
+                  className="mt-4 w-full rounded-2xl border border-[#D8D2C7] bg-[#F7F3EB] p-3 text-sm text-[#08142E] outline-none focus:border-[#FF5A1F]"
+                />
                 <textarea
                   value={jobDescription}
-                  onChange={(event) => setJobDescription(event.target.value)}
+                  disabled={loading}
+                  onChange={(event) => {
+                    setJobDescription(event.target.value);
+                    setAnalysis(null);
+                    setReviewId(null);
+                    setError("");
+                    setProcessingMetrics(null);
+                    setScanState("ready");
+                  }}
                   placeholder="Optional: paste the target job description for keyword matching"
                   className="mt-4 min-h-24 w-full rounded-2xl border border-[#D8D2C7] bg-[#F7F3EB] p-3 text-sm text-[#08142E] outline-none focus:border-[#FF5A1F]"
                 />
@@ -108,14 +342,21 @@ const ResumeAnalyzer = () => {
             </div>
 
             {!resume ? (
-              <label className="flex cursor-pointer flex-col items-center justify-center rounded-[24px] border border-dashed border-[#D8D2C7] bg-[#F7F3EB] px-6 py-12 transition hover:border-[#FF5A1F] hover:bg-[#FFF5EE]">
-                <div className="flex h-14 w-14 items-center justify-center rounded-full bg-white shadow-sm">
-                  <Upload size={22} className="text-[#08142E]" />
-                </div>
-                <p className="mt-4 text-base font-semibold text-[#08142E]">Upload your resume</p>
-                <p className="mt-1 text-sm text-[#64748B]">PDF or DOCX up to 10 MB</p>
-                <input type="file" accept=".pdf,.docx,application/pdf" onChange={handleFile} className="hidden" />
-              </label>
+              <>
+                <label className="flex cursor-pointer flex-col items-center justify-center rounded-[24px] border border-dashed border-[#D8D2C7] bg-[#F7F3EB] px-6 py-12 transition hover:border-[#FF5A1F] hover:bg-[#FFF5EE]">
+                  <div className="flex h-14 w-14 items-center justify-center rounded-full bg-white shadow-sm">
+                    <Upload size={22} className="text-[#08142E]" />
+                  </div>
+                  <p className="mt-4 text-base font-semibold text-[#08142E]">Upload your resume</p>
+                  <p className="mt-1 text-sm text-[#64748B]">PDF or DOCX up to 10 MB</p>
+                  <input type="file" accept=".pdf,.docx,application/pdf" onChange={handleFile} className="hidden" />
+                </label>
+                {error && (
+                  <p className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert">
+                    {error}
+                  </p>
+                )}
+              </>
             ) : (
               <div className="rounded-[24px] border border-[#D8D2C7] bg-[#F7F3EB] p-5">
                 <div className="flex items-center justify-between gap-3">
@@ -128,7 +369,7 @@ const ResumeAnalyzer = () => {
                       <p className="mt-1 text-xs text-[#64748B]">{(resume.size / 1024 / 1024).toFixed(2)} MB</p>
                     </div>
                   </div>
-                  <button type="button" onClick={removeResume} className="rounded-full p-2 text-[#64748B] transition hover:bg-white hover:text-[#08142E]" aria-label="Remove resume">
+                  <button type="button" onClick={removeResume} disabled={loading} className="rounded-full p-2 text-[#64748B] transition hover:bg-white hover:text-[#08142E] disabled:cursor-not-allowed disabled:opacity-40" aria-label="Remove resume">
                     <X size={17} />
                   </button>
                 </div>
@@ -142,15 +383,131 @@ const ResumeAnalyzer = () => {
                     <div className="mt-3 flex items-center gap-3" role="status" aria-live="polite">
                       <LoaderCircle size={18} className="shrink-0 animate-spin text-[#FF5A1F]" />
                       <div>
-                        <p className="text-sm font-semibold text-[#08142E]">Analyzing your resume</p>
-                        <p className="text-sm leading-6 text-[#475569]">Running skill extraction and ATS checks...</p>
+                        <p className="text-sm font-semibold text-[#08142E]">
+                          {scanState === "uploading" ? "Uploading your resume" : "Analyzing and saving your review"}
+                        </p>
+                        <p className="text-sm leading-6 text-[#475569]">
+                          {scanState === "uploading"
+                            ? `${uploadProgress}% uploaded`
+                            : "Extracting skills, checking ATS alignment, and saving the review..."}
+                        </p>
                       </div>
                     </div>
                   ) : (
-                    <p className="mt-3 text-sm leading-6 text-[#475569]">{error || analysis?.summary}</p>
+                    <p className="mt-3 text-sm leading-6 text-[#475569]">
+                      {analysis?.summary || "Your file is ready. Start the scan when you are ready."}
+                    </p>
                   )}
                 </div>
               </div>
+            )}
+
+            {resume && (
+              <>
+                <button
+                  type="button"
+                  onClick={handleScan}
+                  disabled={loading}
+                  className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[#FF5A1F] px-5 py-3.5 text-sm font-bold text-white transition hover:bg-[#e64b15] disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {loading ? (
+                    <LoaderCircle size={17} className="animate-spin" />
+                  ) : (
+                    <Sparkles size={17} />
+                  )}
+                  {loading ? "Scanning resume..." : scanState === "complete" ? "Scan again" : "Start resume scan"}
+                </button>
+
+                {loading && (
+                  <div className="mt-4 space-y-4 rounded-[20px] border border-[#D8D2C7] bg-[#FFFDF8] p-4" role="status" aria-live="polite">
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="text-sm font-bold text-[#08142E]">Scan progress</p>
+                      <p className="flex items-center gap-1.5 text-xs font-semibold text-[#64748B]">
+                        <Clock3 size={14} />
+                        Elapsed {formatElapsed(elapsedSeconds)}
+                      </p>
+                    </div>
+                    <div>
+                      <div className="mb-1.5 flex items-center justify-between text-xs">
+                        <span className="font-semibold text-[#08142E]">1. Upload resume and job details</span>
+                        <span className="text-[#64748B]">{uploadProgress}%</span>
+                      </div>
+                      <progress
+                        className="h-2 w-full overflow-hidden rounded-full accent-[#FF5A1F]"
+                        value={uploadProgress}
+                        max="100"
+                        aria-label="Resume upload progress"
+                      />
+                    </div>
+                    <div className="flex items-start gap-2.5">
+                      {scanState === "processing" ? (
+                        <LoaderCircle size={16} className="mt-0.5 animate-spin text-[#FF5A1F]" />
+                      ) : (
+                        <Clock3 size={16} className="mt-0.5 text-[#94A3B8]" />
+                      )}
+                      <div>
+                        <p className="text-xs font-semibold text-[#08142E]">2. Analyze resume and save review</p>
+                        <p className="mt-1 text-xs leading-5 text-[#64748B]">
+                          {scanState === "processing"
+                            ? "The model is extracting skills and matching the job description. This step completes when the saved report returns."
+                            : "Starts after the upload finishes."}
+                        </p>
+                      </div>
+                    </div>
+                    <p className="border-t border-[#E7E2D8] pt-3 text-xs text-[#64748B]">
+                      {scanState === "processing" ? "1" : "0"} of 2 tasks complete. Scan time varies by resume and model; elapsed time updates live.
+                    </p>
+                  </div>
+                )}
+
+                {error && !loading && (
+                  <p className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert">
+                    {error}
+                  </p>
+                )}
+
+                {scanState === "complete" && (
+                  <div className="mt-4 rounded-[20px] border border-emerald-200 bg-emerald-50 p-4" role="status">
+                    <div className="flex items-center gap-2">
+                      <CheckCircle2 size={17} className="text-emerald-700" />
+                      <p className="text-sm font-bold text-emerald-900">Scan complete — 2 of 2 tasks done</p>
+                    </div>
+                    <p className="mt-1 text-xs text-emerald-800">
+                      Completed in {formatElapsed(elapsedSeconds)}. Your review is saved to resume history.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sessionStorage.setItem("resumePracticeSetup", JSON.stringify({
+                          reviewId,
+                          targetRole,
+                          jobDescription,
+                        }));
+                        navigate("/interview/setup");
+                      }}
+                      className="mt-3 border border-emerald-700 px-3 py-2 text-xs font-bold text-emerald-900 transition hover:bg-emerald-100"
+                    >
+                      Practice this role in a mock interview
+                    </button>
+                    {processingMetrics && (
+                      <div className="mt-3 grid grid-cols-3 gap-2 border-t border-emerald-200 pt-3 text-xs">
+                        <div>
+                          <p className="text-emerald-700">Server total</p>
+                          <p className="mt-1 font-bold text-emerald-900">{formatProcessingTime(processingMetrics.totalMs)}</p>
+                        </div>
+                        <div>
+                          <p className="text-emerald-700">AI analysis</p>
+                          <p className="mt-1 font-bold text-emerald-900">{formatProcessingTime(processingMetrics.analysisMs)}</p>
+                        </div>
+                        <div>
+                          <p className="text-emerald-700">Save to DB</p>
+                          <p className="mt-1 font-bold text-emerald-900">{formatProcessingTime(processingMetrics.saveMs)}</p>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </>
             )}
           </section>
 
@@ -163,10 +520,10 @@ const ResumeAnalyzer = () => {
 
               <div className="grid gap-3 sm:grid-cols-2">
                 {[
-                  { label: "ATS Match", value: analysis?.atsScore === "N/A" ? "N/A" : `${analysis?.atsScore ?? 0}%`, tone: "text-[#FF5A1F]" },
-                  { label: "Impact Score", value: `${analysis?.impactScore ?? 0}%`, tone: "text-[#08142E]" },
-                  { label: "Skill Coverage", value: analysis?.skillCoverage === "N/A" ? "N/A" : `${analysis?.skillCoverage ?? 0}%`, tone: "text-[#FF5A1F]" },
-                  { label: "Interview Readiness", value: `${analysis?.interviewReadiness ?? 0}%`, tone: "text-[#08142E]" },
+                  { label: "ATS Match", value: typeof analysis?.atsScore === "number" ? `${analysis.atsScore}%` : "N/A", tone: "text-[#FF5A1F]" },
+                  { label: "Impact Score", value: typeof analysis?.impactScore === "number" ? `${analysis.impactScore}%` : "N/A", tone: "text-[#08142E]" },
+                  { label: "Skill Coverage", value: typeof analysis?.skillCoverage === "number" ? `${analysis.skillCoverage}%` : "N/A", tone: "text-[#FF5A1F]" },
+                  { label: "Interview Readiness", value: typeof analysis?.interviewReadiness === "number" ? `${analysis.interviewReadiness}%` : "N/A", tone: "text-[#08142E]" },
                 ].map((item) => (
                   <div key={item.label} className="rounded-[18px] border border-[#D8D2C7] bg-[#F7F3EB] p-4">
                     <p className="text-sm text-[#64748B]">{item.label}</p>
@@ -174,6 +531,12 @@ const ResumeAnalyzer = () => {
                   </div>
                 ))}
               </div>
+              {analysis && (
+                <p className="mt-4 border-t border-[#E7E2D8] pt-3 text-xs leading-5 text-[#64748B]">
+                  {report?.atsBreakdown?.explanation
+                    || "ATS match is an estimate based on recognized skills in the supplied job description."}
+                </p>
+              )}
             </div>
 
             <div className="rounded-[24px] border border-[#D8D2C7] bg-[#FFFDF8] p-6 shadow-[0_16px_40px_rgba(15,23,42,0.04)]">
@@ -189,7 +552,9 @@ const ResumeAnalyzer = () => {
                   {analysis?.keywords?.length
                     ? analysis.keywords.join(", ")
                     : analysis
-                      ? "No valid master-vocabulary JD skills matched."
+                      ? analysis.requiredSkills?.length || analysis.preferredSkills?.length
+                        ? "No recognized job-description skills were found in the resume."
+                        : "No recognizable skills were found in the job description."
                       : "Upload a resume and provide a job description to match skills."}
                 </p>
               </div>
@@ -227,6 +592,8 @@ const ResumeAnalyzer = () => {
                     ["Detected skills", report.overview?.detectedSkillCount ?? report.model?.detectedSkillCount ?? "N/A"],
                     ["Sections", report.overview?.sections?.length ?? report.sections?.present?.length ?? "N/A"],
                     ["Average confidence", report.overview?.averageConfidence != null ? `${Math.round(report.overview.averageConfidence * 100)}%` : "N/A"],
+                    ["Analyzer version", report.model?.analyzerVersion ?? "N/A"],
+                    ["Skill model", report.model?.skillModel ?? "N/A"],
                     ["Email", report.contact?.email ? "Present" : "Not detected"],
                     ["Phone", report.contact?.phone ? "Present" : "Not detected"],
                     ["LinkedIn", report.contact?.linkedin ? "Present" : "Not detected"],

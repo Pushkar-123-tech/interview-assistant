@@ -4,6 +4,11 @@ import {
   initializeFaceLandmarker,
   closeFaceLandmarker,
 } from "../services/faceLandmarker";
+import {
+  closePhoneDetector,
+  detectPhone,
+  initializePhoneDetector,
+} from "../services/phoneDetector";
 
 const CAMERA_ANALYSIS_CONFIG = {
   blinkEarThreshold: 0.22,
@@ -39,6 +44,10 @@ const INITIAL_METRICS = {
   facialExpressiveness: 0,
 
   behavioralStressIndicator: 0,
+
+  phoneDetected: false,
+  phoneConfidence: 0,
+  phoneDetectionAvailable: false,
 
   timestamp: 0,
 };
@@ -245,12 +254,14 @@ const calculateFacialExpressiveness = (landmarks) => {
 export const useCameraAnalysis = ({
   videoRef,
   enabled = false,
+  phoneDetectionEnabled = enabled,
 }) => {
   const [metrics, setMetrics] = useState(
     INITIAL_METRICS
   );
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [error, setError] = useState("");
+  const [phoneDetectionError, setPhoneDetectionError] = useState("");
 
   const animationFrameRef = useRef(null);
 
@@ -269,6 +280,11 @@ export const useCameraAnalysis = ({
   const lastProcessTimeRef = useRef(0);
 
   const processingRef = useRef(false);
+  const faceLandmarkerAvailableRef = useRef(false);
+  const phonePositiveFramesRef = useRef(0);
+  const phoneNegativeFramesRef = useRef(0);
+  const phoneDetectedRef = useRef(false);
+  const phoneDetectorAvailableRef = useRef(false);
 
   const resetAnalysis = useCallback(() => {
     setMetrics(INITIAL_METRICS);
@@ -286,11 +302,17 @@ export const useCameraAnalysis = ({
     lookingAwayFramesRef.current = 0;
 
     totalFramesRef.current = 0;
+    phonePositiveFramesRef.current = 0;
+    phoneNegativeFramesRef.current = 0;
+    phoneDetectedRef.current = false;
+    faceLandmarkerAvailableRef.current = false;
+    phoneDetectorAvailableRef.current = false;
+    lastProcessTimeRef.current = 0;
   }, []);
 
   const processFrame = useCallback(
     async (timestamp) => {
-      if (!enabled) return;
+      if (!enabled && !phoneDetectionEnabled) return;
 
       if (processingRef.current) {
         return;
@@ -308,14 +330,11 @@ export const useCameraAnalysis = ({
         return;
       }
 
-      /*
-       * Process approximately 10-15 FPS instead
-       * of processing every browser frame.
-       */
+      // Sample at roughly 1.3 FPS; raw frames stay on-device.
 
       if (
         timestamp - lastProcessTimeRef.current <
-        70
+        750
       ) {
         return;
       }
@@ -329,10 +348,47 @@ export const useCameraAnalysis = ({
           startTimeRef.current = performance.now();
         }
 
-        const result = await detectFace(
-          video,
-          timestamp
-        );
+        const result = enabled && faceLandmarkerAvailableRef.current
+          ? await detectFace(video, timestamp)
+          : null;
+        let phoneConfidence = 0;
+        if (phoneDetectionEnabled && phoneDetectorAvailableRef.current) {
+          try {
+            const phoneResult = detectPhone(video, timestamp);
+            phoneConfidence = phoneResult.confidence;
+            if (phoneResult.detected) {
+              phonePositiveFramesRef.current += 1;
+              phoneNegativeFramesRef.current = 0;
+              if (phonePositiveFramesRef.current >= 2) {
+                phoneDetectedRef.current = true;
+              }
+            } else {
+              phoneNegativeFramesRef.current += 1;
+              phonePositiveFramesRef.current = 0;
+              if (phoneNegativeFramesRef.current >= 2) {
+                phoneDetectedRef.current = false;
+              }
+            }
+          } catch (phoneError) {
+            phoneDetectorAvailableRef.current = false;
+            setPhoneDetectionError(
+              phoneError instanceof Error
+                ? phoneError.message
+                : "Phone detection failed during analysis.",
+            );
+          }
+        }
+
+        if (!enabled) {
+          setMetrics({
+            ...INITIAL_METRICS,
+            phoneDetected: phoneDetectedRef.current,
+            phoneConfidence,
+            phoneDetectionAvailable: phoneDetectorAvailableRef.current,
+            timestamp,
+          });
+          return;
+        }
 
         totalFramesRef.current += 1;
 
@@ -348,6 +404,9 @@ export const useCameraAnalysis = ({
             eyeContact: false,
             eyeContactScore: 0,
             lookingAway: true,
+            phoneDetected: phoneDetectedRef.current,
+            phoneConfidence,
+            phoneDetectionAvailable: phoneDetectorAvailableRef.current,
             timestamp,
           }));
 
@@ -536,6 +595,10 @@ export const useCameraAnalysis = ({
               behavioralStressIndicator
             ),
 
+          phoneDetected: phoneDetectedRef.current,
+          phoneConfidence,
+          phoneDetectionAvailable: phoneDetectorAvailableRef.current,
+
           timestamp,
         });
       } catch (error) {
@@ -552,14 +615,15 @@ export const useCameraAnalysis = ({
         processingRef.current = false;
       }
     },
-    [enabled, videoRef]
+    [enabled, phoneDetectionEnabled, videoRef]
   );
 
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
-    if (!enabled) {
+    if (!enabled && !phoneDetectionEnabled) {
       setIsAnalyzing(false);
       setError("");
+      setPhoneDetectionError("");
       resetAnalysis();
       return undefined;
     }
@@ -567,37 +631,58 @@ export const useCameraAnalysis = ({
     let cancelled = false;
 
     const initialize = async () => {
-      try {
-        setIsAnalyzing(true);
-        setError("");
+      setIsAnalyzing(true);
+      setError("");
+      setPhoneDetectionError("");
+      faceLandmarkerAvailableRef.current = false;
+      phoneDetectorAvailableRef.current = false;
 
-        await initializeFaceLandmarker();
+      const [faceResult, phoneResult] = await Promise.allSettled([
+        enabled ? initializeFaceLandmarker() : Promise.resolve(null),
+        phoneDetectionEnabled ? initializePhoneDetector() : Promise.resolve(null),
+      ]);
 
+      if (cancelled) return;
+
+      faceLandmarkerAvailableRef.current =
+        enabled && faceResult.status === "fulfilled";
+      phoneDetectorAvailableRef.current =
+        phoneDetectionEnabled && phoneResult.status === "fulfilled";
+
+      if (enabled && faceResult.status === "rejected") {
+        console.error("[CameraAnalysis] Face landmarker initialization failed:", faceResult.reason);
+        setError(
+          faceResult.reason instanceof Error
+            ? faceResult.reason.message
+            : "Face analysis could not be initialized.",
+        );
+      }
+
+      if (phoneDetectionEnabled && phoneResult.status === "rejected") {
+        console.error("[CameraAnalysis] Phone detector initialization failed:", phoneResult.reason);
+        setPhoneDetectionError(
+          phoneResult.reason instanceof Error
+            ? phoneResult.reason.message
+            : "Phone detection could not be initialized.",
+        );
+      }
+
+      if (
+        !faceLandmarkerAvailableRef.current &&
+        !phoneDetectorAvailableRef.current
+      ) {
+        setIsAnalyzing(false);
+        return;
+      }
+
+      const loop = async (timestamp) => {
         if (cancelled) return;
 
-        const loop = async (timestamp) => {
-          if (cancelled) return;
+        await processFrame(timestamp);
+        animationFrameRef.current = requestAnimationFrame(loop);
+      };
 
-          await processFrame(timestamp);
-
-          animationFrameRef.current =
-            requestAnimationFrame(loop);
-        };
-
-        animationFrameRef.current =
-          requestAnimationFrame(loop);
-      } catch (error) {
-        console.error(
-          "[CameraAnalysis] Initialization failed:",
-          error
-        );
-        setError(
-          error instanceof Error
-            ? error.message
-            : "Failed to initialize camera analysis."
-        );
-        setIsAnalyzing(false);
-      }
+      animationFrameRef.current = requestAnimationFrame(loop);
     };
 
     initialize();
@@ -616,6 +701,7 @@ export const useCameraAnalysis = ({
     };
   }, [
     enabled,
+    phoneDetectionEnabled,
     processFrame,
     resetAnalysis,
   ]);
@@ -624,6 +710,7 @@ export const useCameraAnalysis = ({
   useEffect(() => {
     return () => {
       closeFaceLandmarker();
+      closePhoneDetector();
     };
   }, []);
 
@@ -632,6 +719,7 @@ export const useCameraAnalysis = ({
     resetAnalysis,
     isAnalyzing,
     error,
+    phoneDetectionError,
   };
 };
 

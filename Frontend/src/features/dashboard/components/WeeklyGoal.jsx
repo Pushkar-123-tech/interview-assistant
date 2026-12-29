@@ -1,9 +1,12 @@
 import { CheckCircle2, Target, TrendingUp } from "lucide-react";
 
-const WeeklyGoal = ({ completed = 3, target = 5 }) => {
+const WeeklyGoal = ({ completed = null, target = 5, loading = false, error = "" }) => {
+  const hasCompletedValue = Number.isFinite(completed);
+  const completedCount = hasCompletedValue ? completed : 0;
   const safeTarget = target > 0 ? target : 1;
-  const percentage = Math.min(100, Math.round((completed / safeTarget) * 100));
-  const remaining = Math.max(target - completed, 0);
+  const percentage = Math.min(100, Math.round((completedCount / safeTarget) * 100));
+  const percentageLabel = hasCompletedValue ? `${percentage}%` : loading ? "..." : "—";
+  const remaining = Math.max(target - completedCount, 0);
 
   return (
     <div className="border border-[#D8D2C7] bg-[#FFFDF8] p-5">
@@ -25,7 +28,7 @@ const WeeklyGoal = ({ completed = 3, target = 5 }) => {
         <div>
           <div className="flex items-end">
             <span className="text-4xl font-black text-[#08142E]">
-              {completed}
+              {hasCompletedValue ? completedCount : loading ? "..." : "—"}
             </span>
             <span className="ml-1.5 text-xl font-bold text-[#94A3B8]">
               / {target}
@@ -39,7 +42,7 @@ const WeeklyGoal = ({ completed = 3, target = 5 }) => {
           <div className="flex items-center gap-1.5">
             <TrendingUp size={12} className="text-[#FF5A1F]" />
             <span className="text-xl font-black text-[#FF5A1F]">
-              {percentage}%
+              {percentageLabel}
             </span>
           </div>
         </div>
@@ -51,7 +54,7 @@ const WeeklyGoal = ({ completed = 3, target = 5 }) => {
             Progress
           </span>
           <span className="text-xs font-bold text-[#08142E]">
-            {percentage}% Complete
+            {percentageLabel} Complete
           </span>
         </div>
         <div className="h-1.5 bg-[#E8E3D8]">
@@ -66,13 +69,21 @@ const WeeklyGoal = ({ completed = 3, target = 5 }) => {
         <div className="flex items-center gap-1.5">
           <CheckCircle2 size={14} className="text-[#FF5A1F]" />
           <span className="font-bold text-[#08142E]">
-            {remaining === 0
+            {error
+              ? "Unable to load weekly progress"
+              : !hasCompletedValue && loading
+                ? "Loading saved progress..."
+                : remaining === 0
               ? "Weekly Goal Completed!"
               : `${remaining} Interview${remaining > 1 ? "s" : ""} Remaining`}
           </span>
         </div>
         <p className="mt-1 text-xs leading-5 text-[#64748B]">
-          {remaining === 0
+          {error
+            ? error
+            : !hasCompletedValue && loading
+              ? "Your saved interview count is loading."
+              : remaining === 0
             ? "Excellent work! Continue practicing."
             : "Complete your remaining mock interviews to improve your readiness."}
         </p>
@@ -80,11 +91,10 @@ const WeeklyGoal = ({ completed = 3, target = 5 }) => {
 
       <div className="mt-4 border-t border-[#E8E3D8] pt-4">
         <p className="text-[9px] font-bold uppercase tracking-[0.22em] text-[#FF5A1F]">
-          AI Insight
+          Practice Insight
         </p>
         <p className="mt-1 text-xs leading-6 text-[#64748B]">
-          Completing all <span className="font-bold text-[#08142E]">5 mock interviews</span> this week could increase your readiness by{' '}
-          <span className="font-bold text-[#08142E]">12–18%</span>.
+          Complete and save {target} mock interviews each week to build a consistent practice habit.
         </p>
       </div>
     </div>

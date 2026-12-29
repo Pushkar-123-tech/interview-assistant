@@ -1,25 +1,61 @@
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { uploadInterviewResume } from "../services/interviewService";
+
+const getPracticeDefaults = () => {
+  try {
+    const preferences = JSON.parse(localStorage.getItem("edi-settings") || "{}");
+    const difficulty = ["Easy", "Intermediate", "Hard"].includes(preferences.difficulty)
+      ? preferences.difficulty
+      : "Intermediate";
+    const questionCount = ["5", "10", "15", "20"].includes(String(preferences.questionCount))
+      ? String(preferences.questionCount)
+      : "10";
+
+    return { difficulty, questions: questionCount };
+  } catch (error) {
+    console.error("Could not load interview preferences:", error);
+    return { difficulty: "Intermediate", questions: "10" };
+  }
+};
+
+const TESTING_OPTIONS_KEY = "interviewTestingOptions";
+const getTestingOptions = () => {
+  const defaults = { questionApiEnabled: false, reportApiEnabled: false };
+  try {
+    const stored = JSON.parse(localStorage.getItem(TESTING_OPTIONS_KEY) || "null");
+    return {
+      questionApiEnabled: stored?.questionApiEnabled === true,
+      reportApiEnabled: stored?.reportApiEnabled === true,
+    };
+  } catch (error) {
+    console.error("Could not load interview testing options:", error);
+    return defaults;
+  }
+};
 
 const InterviewSetup = () => {
   const navigate = useNavigate();
   const fileInputRef = useRef(null);
+  const setupSavingRef = useRef(false);
 
   const [resume, setResume] = useState(null);
+  const [setupSaving, setSetupSaving] = useState(false);
+  const [setupError, setSetupError] = useState("");
+  const [testingOptions, setTestingOptions] = useState(getTestingOptions);
 
-  const [config, setConfig] = useState({
+  const [config, setConfig] = useState(() => ({
     role: "",
     type: "Technical",
     experience: "Fresher",
-    difficulty: "Intermediate",
-    questions: "10",
+    ...getPracticeDefaults(),
     duration: "20",
     useResume: true,
     useJobDescription: false,
     voiceInterview: true,
     cameraAnalysis: false,
     jobDescription: "",
-  });
+  }));
 
   /* =========================================
      UPDATE CONFIG
@@ -30,6 +66,17 @@ const InterviewSetup = () => {
       ...prev,
       [key]: value,
     }));
+  };
+
+  const updateTestingOption = (option, enabled) => {
+    const updatedOptions = { ...testingOptions, [option]: enabled };
+    setTestingOptions(updatedOptions);
+    try {
+      localStorage.setItem(TESTING_OPTIONS_KEY, JSON.stringify(updatedOptions));
+    } catch (error) {
+      console.error("Could not save interview testing options:", error);
+      setSetupError("Testing choices could not be saved in this browser.");
+    }
   };
 
   /* =========================================
@@ -43,12 +90,11 @@ const InterviewSetup = () => {
 
     const allowedTypes = [
       "application/pdf",
-      "application/msword",
       "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     ];
 
     if (!allowedTypes.includes(file.type)) {
-      alert("Please upload a PDF, DOC or DOCX file.");
+      alert("Please upload a PDF or DOCX file.");
       return;
     }
 
@@ -72,32 +118,47 @@ const InterviewSetup = () => {
      START INTERVIEW
   ========================================= */
 
-  const handleContinue = () => {
+  const handleContinue = async () => {
+    if (setupSavingRef.current) return;
     if (!config.role.trim()) {
       alert("Please enter your Job Role / Position.");
       return;
     }
 
-    const interviewData = {
-      ...config,
+    setupSavingRef.current = true;
+    setSetupSaving(true);
+    setSetupError("");
+    try {
+      const savedResume = resume && config.useResume
+        ? await uploadInterviewResume(resume)
+        : null;
+      const interviewData = {
+        ...config,
 
-      role: config.role.trim(),
+        role: config.role.trim(),
 
-      resume: resume
-        ? {
-            name: resume.name,
-            size: resume.size,
-            type: resume.type,
-          }
-        : null,
-    };
+        resume: savedResume,
+        testingOptions,
+      };
 
-    sessionStorage.setItem(
-      "interviewConfig",
-      JSON.stringify(interviewData)
-    );
+      sessionStorage.setItem(
+        "interviewConfig",
+        JSON.stringify(interviewData)
+      );
+      sessionStorage.removeItem("activeInterviewId");
+      sessionStorage.removeItem("activeInterviewStartedAt");
+      sessionStorage.removeItem("activeInterviewQuestionApiId");
+      sessionStorage.removeItem("activeInterviewQuestionApiEnabled");
+      sessionStorage.removeItem("activeInterviewQuestionIndex");
 
-    navigate("/interview/device-check");
+      navigate("/interview/device-check");
+    } catch (error) {
+      console.error("Unable to save interview setup:", error);
+      setSetupError(error.message || "Unable to save your interview setup.");
+    } finally {
+      setupSavingRef.current = false;
+      setSetupSaving(false);
+    }
   };
 
   return (
@@ -518,7 +579,7 @@ const InterviewSetup = () => {
                       </p>
 
                       <p className="mt-1 text-xs text-[#8a94a5]">
-                        PDF, DOC or DOCX · Maximum 10 MB
+                        PDF or DOCX · Maximum 10 MB
                       </p>
 
                     </button>
@@ -808,19 +869,77 @@ const InterviewSetup = () => {
 
             </div>
 
+            <section className="mt-7 border-t border-[#ebe7df] pt-6">
+              <div className="mb-4">
+                <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#ff5a1f]">
+                  Testing controls
+                </p>
+                <h3 className="mt-1 text-base font-bold text-[#071936]">AI request switches</h3>
+                <p className="mt-1 text-xs leading-5 text-[#718097]">
+                  Choices are remembered in this browser and applied before the interview is prepared.
+                </p>
+              </div>
+
+              <div className="space-y-3">
+                <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#ded9cf] bg-[#f8f5ed] p-4">
+                  <input
+                    type="checkbox"
+                    checked={testingOptions.questionApiEnabled}
+                    onChange={(event) => updateTestingOption("questionApiEnabled", event.target.checked)}
+                    className="mt-1 h-4 w-4 accent-[#ff5a1f]"
+                  />
+                  <span>
+                    <span className="block text-sm font-semibold text-[#071936]">Adaptive question API</span>
+                    <span className="mt-1 block text-xs leading-5 text-[#718097]">
+                      {testingOptions.questionApiEnabled
+                        ? "On: prepare the AI profile and allow live drafts and adaptive follow-up questions."
+                        : "Off: use prepared questions and skip AI profile preparation, embeddings, drafts, and adaptive requests."}
+                    </span>
+                  </span>
+                </label>
+
+                <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#ded9cf] bg-[#f8f5ed] p-4">
+                  <input
+                    type="checkbox"
+                    checked={testingOptions.reportApiEnabled}
+                    onChange={(event) => updateTestingOption("reportApiEnabled", event.target.checked)}
+                    className="mt-1 h-4 w-4 accent-[#ff5a1f]"
+                  />
+                  <span>
+                    <span className="block text-sm font-semibold text-[#071936]">AI report generation</span>
+                    <span className="mt-1 block text-xs leading-5 text-[#718097]">
+                      {testingOptions.reportApiEnabled
+                        ? "On: enable per-answer AI evaluation and the final coaching report."
+                        : "Off: save answers without AI evaluations and show a local summary instead of starting the report worker."}
+                    </span>
+                  </span>
+                </label>
+              </div>
+
+              <p className="mt-3 text-[11px] leading-5 text-[#8a94a5]">
+                Interview and answer saving still use the backend. Speech-to-text continues to use browser recognition, not an app transcription API or LLM.
+              </p>
+            </section>
+
             {/* Start */}
+
+            {setupError && (
+              <p className="mt-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">
+                {setupError}
+              </p>
+            )}
 
             <button
               type="button"
-              disabled={!config.role.trim()}
+              disabled={!config.role.trim() || setupSaving}
               onClick={handleContinue}
               className="mt-8 w-full cursor-pointer rounded-xl bg-[#ff5a1f] px-6 py-4 text-base font-semibold text-white shadow-[0_8px_20px_rgba(255,90,31,0.18)] transition duration-200 hover:bg-[#e94d16] hover:shadow-[0_10px_25px_rgba(255,90,31,0.25)] disabled:cursor-not-allowed disabled:opacity-40"
             >
-              Start Interview →
+              {setupSaving ? "Saving setup..." : "Start Interview →"}
             </button>
 
             <p className="mt-3 text-center text-xs text-[#8a94a5]">
-              Camera and microphone will be checked next
+              Resume/job-description content is used for AI question preparation only when its switch is on. Transcripts and compact metrics are saved with your interview; camera frames stay on your device.
             </p>
 
           </div>
@@ -837,13 +956,10 @@ const InterviewSetup = () => {
    TOGGLE
 ============================================================ */
 
-const Toggle = ({ enabled, onClick }) => {
+const Toggle = ({ enabled }) => {
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={enabled}
-      onClick={onClick}
+    <span
+      aria-hidden="true"
       className={`relative h-6 w-11 shrink-0 cursor-pointer rounded-full transition ${
         enabled
           ? "bg-[#ff5a1f]"
@@ -859,7 +975,7 @@ const Toggle = ({ enabled, onClick }) => {
         }`}
       />
 
-    </button>
+    </span>
   );
 };
 
@@ -878,6 +994,8 @@ const FeatureCard = ({
   return (
     <button
       type="button"
+      role="switch"
+      aria-checked={enabled}
       onClick={onClick}
       className={`flex w-full cursor-pointer items-center justify-between rounded-2xl border p-5 text-left transition ${
         enabled
@@ -906,13 +1024,7 @@ const FeatureCard = ({
 
       </div>
 
-      <Toggle
-        enabled={enabled}
-        onClick={(e) => {
-          e.stopPropagation();
-          onClick();
-        }}
-      />
+      <Toggle enabled={enabled} />
 
     </button>
   );

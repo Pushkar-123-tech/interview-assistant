@@ -1,8 +1,27 @@
 import { ArrowUpRight, TrendingUp } from "lucide-react";
 
-const StatsCard = ({ icon: Icon, label, value, description, trend }) => {
+const StatsCard = ({
+  icon: Icon,
+  label,
+  value,
+  description,
+  trend,
+  onClick,
+  ariaExpanded,
+  ariaControls,
+}) => {
+  const Card = onClick ? "button" : "div";
+
   return (
-    <div className="group border border-[#D8D2C7] bg-[#FFFDF8] p-5 transition-all duration-300 hover:-translate-y-1 hover:border-[#FF5A1F] hover:shadow-md">
+    <Card
+      type={onClick ? "button" : undefined}
+      onClick={onClick}
+      aria-expanded={onClick ? ariaExpanded : undefined}
+      aria-controls={onClick ? ariaControls : undefined}
+      className={`group border border-[#D8D2C7] bg-[#FFFDF8] p-5 text-left transition-all duration-300 hover:-translate-y-1 hover:border-[#FF5A1F] hover:shadow-md ${
+        onClick ? "w-full cursor-pointer" : ""
+      }`}
+    >
       <div className="flex items-start justify-between">
         <div className="flex h-10 w-10 items-center justify-center bg-[#08142E] text-white transition duration-300 group-hover:bg-[#FF5A1F]">
           <Icon size={18} />
@@ -35,11 +54,11 @@ const StatsCard = ({ icon: Icon, label, value, description, trend }) => {
         <span className="text-[9px] font-bold uppercase tracking-[0.18em] text-[#94A3B8]">
           Live Data
         </span>
-        <button className="flex h-7 w-7 items-center justify-center border border-[#D8D2C7] text-[#08142E] transition hover:border-[#FF5A1F] hover:bg-[#FF5A1F] hover:text-white">
+        <span className="flex h-7 w-7 items-center justify-center border border-[#D8D2C7] text-[#08142E] transition group-hover:border-[#FF5A1F] group-hover:bg-[#FF5A1F] group-hover:text-white">
           <ArrowUpRight size={12} />
-        </button>
+        </span>
       </div>
-    </div>
+    </Card>
   );
 };
 
