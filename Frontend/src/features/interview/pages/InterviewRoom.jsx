@@ -96,7 +96,6 @@ const InterviewRoom = () => {
   const answerStartedAtRef = useRef(null);
   const answerDurationMsRef = useRef(0);
   const finishPromiseRef = useRef(null);
-  const finishInterviewRef = useRef(null);
   const transcriptRef = useRef("");
   const questionApiEnabledRef = useRef(testingOptions.questionApiEnabled);
   const phoneDetectedRef = useRef(false);
@@ -812,17 +811,6 @@ const InterviewRoom = () => {
     finishPromiseRef.current = finishPromise;
     return finishPromise;
   };
-  useEffect(() => {
-    finishInterviewRef.current = finishInterview;
-  });
-
-  useEffect(() => {
-    if (phoneWarningCount < 2) return undefined;
-    const timer = setTimeout(() => {
-      finishInterviewRef.current?.();
-    }, 2500);
-    return () => clearTimeout(timer);
-  }, [phoneWarningCount]);
   useEffect(() => () => clearTimeout(phoneDetectionTimerRef.current), []);
 
   const finishInterviewGracefully = async () => {
@@ -1017,16 +1005,8 @@ const InterviewRoom = () => {
             aria-live="assertive"
           >
             {phoneWarningCount >= 2
-              ? `Final warning 2 of 2: another phone detection or a phone kept in view has ended the interview. ${
-                testingOptions.reportApiEnabled
-                  ? "Your report is being prepared now."
-                  : "Your local summary is being prepared now."
-              }`
-              : `Warning 1 of 2: a mobile phone was detected in the camera view. Put it away now; another detection or keeping it in view will end the interview. ${
-                testingOptions.reportApiEnabled
-                  ? "Your report will be prepared."
-                  : "A local summary will be shown."
-              }`}
+              ? "A mobile phone may still be visible. Detection can be inaccurate; your interview will continue."
+              : "A mobile phone may be visible in the camera view. Please put it away. This advisory does not end your interview."}
           </div>
         )}
 

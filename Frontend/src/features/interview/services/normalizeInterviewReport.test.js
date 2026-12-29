@@ -58,3 +58,25 @@ test("keeps the testing-mode marker and calculates a local summary from saved an
   assert.equal(report.answeredQuestions, 1);
   assert.equal(report.answers[0].answer, "I built and tested a scheduling service.");
 });
+
+test("does not display historical grades or feedback when no answers were recorded", () => {
+  const report = normalizeInterviewReport({
+    questions: ["Explain caching."],
+    result: {
+      score: 88,
+      overallScore: 88,
+      categoryBreakdown: [{ category: "Technical Depth", score: 90 }],
+      questionReviews: [{
+        whatWentWell: "Excellent answer.",
+        missedPoints: ["None"],
+        idealSampleAnswer: "A sample answer.",
+      }],
+    },
+  });
+
+  assert.equal(report.score, null);
+  assert.equal(report.overallScore, null);
+  assert.equal(report.reportStatus, "insufficient_answers");
+  assert.deepEqual(report.categoryBreakdown, []);
+  assert.match(report.questionReviews[0].whatWentWell, /not scored/i);
+});

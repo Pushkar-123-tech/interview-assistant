@@ -25,6 +25,8 @@ const CAMERA_ANALYSIS_CONFIG = {
   blinkStressWeight: 0.2,
   expressionStressWeight: 0.12,
 };
+const PHONE_CONFIRMATION_FRAMES = 3;
+const PHONE_CLEAR_FRAMES = 2;
 
 const INITIAL_METRICS = {
   faceDetected: false,
@@ -359,13 +361,13 @@ export const useCameraAnalysis = ({
             if (phoneResult.detected) {
               phonePositiveFramesRef.current += 1;
               phoneNegativeFramesRef.current = 0;
-              if (phonePositiveFramesRef.current >= 2) {
+              if (phonePositiveFramesRef.current >= PHONE_CONFIRMATION_FRAMES) {
                 phoneDetectedRef.current = true;
               }
             } else {
               phoneNegativeFramesRef.current += 1;
               phonePositiveFramesRef.current = 0;
-              if (phoneNegativeFramesRef.current >= 2) {
+              if (phoneNegativeFramesRef.current >= PHONE_CLEAR_FRAMES) {
                 phoneDetectedRef.current = false;
               }
             }

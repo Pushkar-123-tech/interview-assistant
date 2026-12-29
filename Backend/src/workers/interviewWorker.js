@@ -8,6 +8,10 @@ import {
   generateInterviewReport,
   sanitizeTelemetry,
 } from "../services/interviewAI.js";
+import {
+  buildUnscoredInterviewResult,
+  getAnsweredInterviewEntries,
+} from "../services/interviewScoring.js";
 
 const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
@@ -96,6 +100,7 @@ const getExpectedReportDurationSeconds = async (client) => {
 };
 
 const processTurnEvaluation = async (client, job, interview) => {
+  if (typeof job.payload.answer !== "string" || !job.payload.answer.trim()) return;
   const index = Number(job.payload.questionIndex);
   const { evaluation, usage } = await evaluateInterviewTurn({
     question: job.payload.question,
@@ -160,6 +165,40 @@ const processFinalReport = async (client, job, interview) => {
     answer: answerByIndex.get(index)?.answer || "",
     durationSeconds: answerByIndex.get(index)?.duration_seconds || 0,
   }));
+  const answeredEntries = getAnsweredInterviewEntries(
+    interview.questions,
+    (answers || []).map((answer) => ({
+      ...answer,
+      answer: reportAnswers[answer.question_index]?.answer || "",
+    })),
+  );
+  if (!answeredEntries.length) {
+    const result = buildUnscoredInterviewResult({
+      ...(interview.result || {}),
+      answers: reportAnswers,
+      answeredQuestions: 0,
+      totalQuestions: interview.questions.length,
+    });
+    const sessionState = await updateReportProgress(client, interview.id, {
+      phase: "insufficient_answers",
+      percent: 100,
+      expectedDurationSeconds,
+    });
+    const { error: updateError } = await client
+      .from("interview_sessions")
+      .update({ status: "completed", result, session_state: sessionState, processing_error: null })
+      .eq("id", interview.id)
+      .eq("status", "processing");
+    if (updateError) throw updateError;
+    await logJobMetric(client, job, job.startedAt);
+    return result;
+  }
+  const answeredIndexes = new Set(answeredEntries.map((entry) => entry.questionIndex));
+  const reportState = {
+    ...(interview.session_state || {}),
+    turn_evaluations: (interview.session_state?.turn_evaluations || [])
+      .filter((evaluation) => answeredIndexes.has(evaluation.questionIndex)),
+  };
   await updateReportProgress(client, interview.id, {
     phase: "generating_report",
     percent: 28,
@@ -167,9 +206,9 @@ const processFinalReport = async (client, job, interview) => {
   });
   const { report, usage } = await generateInterviewReport({
     configuration: interview.configuration,
-    questions: interview.questions,
-    answers: reportAnswers,
-    state: interview.session_state,
+    questions: answeredEntries.map((entry) => entry.question),
+    answers: answeredEntries.map(({ questionIndex, ...entry }) => entry),
+    state: reportState,
     telemetry: job.payload,
   });
   await updateReportProgress(client, interview.id, {
@@ -177,11 +216,33 @@ const processFinalReport = async (client, job, interview) => {
     percent: 92,
     expectedDurationSeconds,
   });
+  let answeredReviewIndex = 0;
+  const questionReviews = reportAnswers.map((answer) => {
+    if (!answer.answer.trim()) {
+      return {
+        question: answer.question,
+        answer: "",
+        whatWentWell: "No answer was recorded; this question was not scored.",
+        missedPoints: [],
+        idealSampleAnswer: "No sample answer was generated for an unanswered question.",
+      };
+    }
+    return {
+      ...report.questionReviews[answeredReviewIndex++],
+      question: answer.question,
+      answer: answer.answer,
+    };
+  });
   const result = {
     ...interview.result,
     ...report,
+    answers: reportAnswers,
+    questionReviews,
+    answeredQuestions: answeredEntries.length,
+    totalQuestions: interview.questions.length,
     score: report.overallScore,
-    turnEvaluations: interview.session_state?.turn_evaluations || [],
+    reportStatus: "complete",
+    turnEvaluations: reportState.turn_evaluations,
   };
   const sessionState = await updateReportProgress(client, interview.id, {
     phase: "completed",

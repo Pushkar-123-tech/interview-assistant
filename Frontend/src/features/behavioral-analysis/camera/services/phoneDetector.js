@@ -1,9 +1,9 @@
 import { FilesetResolver, ObjectDetector } from "@mediapipe/tasks-vision";
+import { classifyPhoneDetections } from "./phoneDetection";
 
-const MODEL_PATH = "/models/mediapipe/efficientdet_lite0.tflite";
+const MODEL_PATH = `${import.meta.env.BASE_URL}models/mediapipe/efficientdet_lite0.tflite`;
 const WASM_PATH = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.1.0/wasm";
-const PHONE_CONFIDENCE_THRESHOLD = 0.15;
-const DETECTOR_SCORE_THRESHOLD = 0.05;
+const DETECTOR_SCORE_THRESHOLD = 0.1;
 
 let objectDetector = null;
 let initializationPromise = null;
@@ -21,21 +21,7 @@ const createDetector = (delegate) => ObjectDetector.createFromOptions(visionTask
 
 const detectWithCurrentDetector = (videoElement, timestamp) => {
   const detections = objectDetector.detectForVideo(videoElement, timestamp).detections || [];
-  const phone = detections
-    .flatMap((detection) => detection.categories || [])
-    .filter((category) => {
-      const label = (category.categoryName || category.displayName)
-        ?.toLowerCase()
-        .replace(/[-_]/g, " ")
-        .trim();
-      return ["cell phone", "mobile phone", "phone"].includes(label);
-    })
-    .sort((left, right) => right.score - left.score)[0];
-
-  return {
-    detected: Boolean(phone && phone.score >= PHONE_CONFIDENCE_THRESHOLD),
-    confidence: phone?.score || 0,
-  };
+  return classifyPhoneDetections(detections);
 };
 
 export const initializePhoneDetector = async () => {

@@ -12,6 +12,10 @@ import {
   prepareInterviewProfile,
   sanitizeTelemetry,
 } from "../services/interviewAI.js";
+import {
+  buildUnscoredInterviewResult,
+  hasSubstantiveAnswer,
+} from "../services/interviewScoring.js";
 
 const setupMessage =
   "Interview storage is not initialized. Run Backend/sql/interviews.sql and Backend/sql/adaptive_interviews.sql in your Supabase SQL Editor, then retry.";
@@ -84,7 +88,7 @@ const logInterviewMetric = async (client, interviewId, jobType, latencyMs, usage
 
 const countWords = (text) => text.trim().split(/\s+/).filter(Boolean).length;
 
-const buildResult = (questions, answers, startedAt, completedAt) => {
+export const buildResult = (questions, answers, startedAt, completedAt) => {
   const answerByIndex = new Map(answers.map((answer) => [answer.question_index, answer]));
   const answered = questions.map((question, index) => {
     const answer = answerByIndex.get(index);
@@ -117,7 +121,9 @@ const buildResult = (questions, answers, startedAt, completedAt) => {
     ? Math.round((answeredQuestions.length / questions.length) * 100)
     : 0;
   const answerDepth = Math.min(100, averageWordsPerAnswer);
-  const score = Math.round((completionRate + answerDepth) / 2);
+  const score = answeredQuestions.length
+    ? Math.round((completionRate + answerDepth) / 2)
+    : null;
 
   return {
     score,
@@ -417,7 +423,7 @@ export const saveInterviewAnswer = async (req, res) => {
 
     if (error) return replyWithDatabaseError(res, error, "save");
 
-    if (evaluateAnswer) {
+    if (evaluateAnswer && answer.trim()) {
       const { error: jobError } = await client.rpc("enqueue_interview_job", {
         p_interview_id: interview.id,
         p_job_type: "evaluate_turn",
@@ -631,8 +637,13 @@ export const completeInterview = async (req, res) => {
     if (answersError) return replyWithDatabaseError(res, answersError, "load");
 
     const completedAt = Date.now();
-    const result = buildResult(interview.questions, answers || [], interview.started_at, completedAt);
+    let result = buildResult(interview.questions, answers || [], interview.started_at, completedAt);
     result.reportSkipped = !generateReport;
+    const shouldGenerateReport = generateReport && hasSubstantiveAnswer(result.answers);
+    if (!hasSubstantiveAnswer(result.answers)) {
+      result = buildUnscoredInterviewResult(result);
+      result.reportSkipped = !generateReport;
+    }
     const cameraMetrics = req.body?.cameraMetrics;
     if (cameraMetrics && Number.isInteger(cameraMetrics.sampleCount) && cameraMetrics.sampleCount > 0) {
       const cameraFacingEstimate = cameraMetrics.averageCameraFacingEstimate;
@@ -675,13 +686,15 @@ export const completeInterview = async (req, res) => {
     const { error: updateError } = await client
       .from("interview_sessions")
       .update({
-        status: generateReport ? "processing" : "completed",
+        status: shouldGenerateReport ? "processing" : "completed",
         result,
         session_state: {
           ...(interview.session_state || {}),
           report_progress: {
-            phase: generateReport ? "queued" : "skipped",
-            percent: generateReport ? 5 : 100,
+            phase: shouldGenerateReport
+              ? "queued"
+              : result.reportStatus === "insufficient_answers" ? "insufficient_answers" : "skipped",
+            percent: shouldGenerateReport ? 5 : 100,
             expectedDurationSeconds: 30,
             updatedAt: new Date(completedAt).toISOString(),
           },
@@ -693,7 +706,7 @@ export const completeInterview = async (req, res) => {
       .eq("user_id", userId);
 
     if (updateError) return replyWithDatabaseError(res, updateError, "complete");
-    if (!generateReport) {
+    if (!shouldGenerateReport) {
       return res.json({ success: true, status: "completed", result });
     }
     const { error: jobError } = await client.rpc("enqueue_interview_job", {

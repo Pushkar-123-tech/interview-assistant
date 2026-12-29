@@ -260,7 +260,7 @@ const interviewReportValidationError = (value, questions) => {
   }
   if (!Array.isArray(value.questionReviews) || value.questionReviews.length !== questions.length ||
       value.questionReviews.some((item) => !item || !nonEmptyString(item.question, 500) ||
-        typeof item.answer !== "string" || !nonEmptyString(item.whatWentWell, 500) ||
+        !nonEmptyString(item.answer, 20000) || !nonEmptyString(item.whatWentWell, 500) ||
         !isStringArray(item.missedPoints, 8) || !nonEmptyString(item.idealSampleAnswer, 2000))) {
     return `questionReviews must contain exactly ${questions.length} valid reviews, one for each question.`;
   }
@@ -605,7 +605,7 @@ export const generateInterviewReport = async ({ configuration, questions, answer
       "Do not present behavioral signals as clinical or personality conclusions. Use null where signal data is unavailable.",
       "Return keys: overallScore (0-100), categoryBreakdown:[{category,score,summary}], questionReviews:[{question,answer,whatWentWell,missedPoints,idealSampleAnswer}], communicationMetrics:{wordsPerMinute:number|null,fillerWordCount:number|null,pauseDurationSeconds:number|null,summary:string}, bodyLanguageMetrics:{eyeContactRatio:number|null,headPoseStability:number|null,facialEngagement:number|null,summary:string}, improvementPlan7Days:[{day,focus,activity}].",
       `Include each rubric category exactly once: ${rubricCategories.join(", ")}.`,
-      `Return exactly ${questions.length} questionReviews in the same order as questions. Copy each question and answer as provided; answers may be empty strings.`,
+      `Return exactly ${questions.length} questionReviews in the same order as questions. Copy each question and nonempty answer as provided. The input contains only answered questions; do not score unanswered questions.`,
       "Keep summaries concise, missedPoints to at most eight strings, and idealSampleAnswer under 500 characters. The seven-day plan must use each integer day from 1 to 7 exactly once.",
     ].join(" "),
     input: JSON.stringify({

@@ -93,3 +93,7 @@ The current speech transport uses browser SpeechRecognition/SpeechSynthesis with
 Completed reports include overall/category scores, per-question answer/evaluation history and telemetry, camera/audio summaries, and a seven-day plan. Past reports can be reopened from the dashboard's interview history. Scores based on visual telemetry are treated as estimates, not personality or emotional diagnoses.
 
 Run backend tests with `npm test` from `Backend`. Run the frontend checks with `npm run lint` and `npm run build` from `Frontend`. The GitHub Actions workflow runs these checks plus Python parser syntax validation on pushes and pull requests.
+
+## GitHub Pages frontend deployment
+
+GitHub Pages can host only the static frontend; the Express API and both workers must be hosted separately. The Pages workflow deploys the frontend after these repository variables are configured: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `VITE_API_URL` (the publicly reachable HTTPS backend origin). Then set **Settings → Pages → Build and deployment → Source** to **GitHub Actions**. Configure Supabase Auth redirect URLs and backend CORS to allow the published Pages origin. The workflow is intentionally skipped until all three variables exist; it does not deploy a frontend that cannot connect to its API.

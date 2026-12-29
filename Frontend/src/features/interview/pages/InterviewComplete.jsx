@@ -237,7 +237,12 @@ const InterviewCompleteReport = ({ interviewId }) => {
           </section>
         ) : result && (
           <>
-            {result.reportSkipped && (
+            {result.answeredQuestions === 0 && (
+              <div className="mb-5 border border-[#E8C6B4] bg-[#FFF5EE] px-5 py-4 text-sm leading-6 text-[#71442F]" role="status">
+                No answers were recorded, so this interview was not scored and no answer-based report was generated.
+              </div>
+            )}
+            {result.reportSkipped && result.answeredQuestions > 0 && (
               <div className="mb-5 border border-[#E8C6B4] bg-[#FFF5EE] px-5 py-4 text-sm leading-6 text-[#71442F]" role="status">
                 AI report generation was skipped for testing. This local summary uses saved answers and interview metrics only.
               </div>
@@ -255,7 +260,9 @@ const InterviewCompleteReport = ({ interviewId }) => {
                   <span className="text-[#FF5A1F]">performance review.</span>
                 </h1>
                 <p className="mt-5 max-w-2xl text-sm leading-7 text-[#64748B]">
-                  {result.reportSkipped
+                  {result.answeredQuestions === 0
+                    ? "No score or answer-specific coaching is available because no answers were recorded."
+                    : result.reportSkipped
                     ? "Review your practice activity, saved answers, and locally calculated metrics. No AI coaching report was requested."
                     : result.overallScore == null
                     ? "Review your practice activity, answer history, and a focused plan for your next session."
@@ -292,11 +299,17 @@ const InterviewCompleteReport = ({ interviewId }) => {
                 <div>
                   <p className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.22em] text-[#FF8A61]">
                     <Award size={15} aria-hidden="true" />
-                    {result.reportSkipped || result.overallScore == null ? "Practice score" : "Overall score"}
+                    {result.answeredQuestions === 0
+                      ? "Not scored"
+                      : result.reportSkipped
+                        ? "Practice score"
+                        : result.overallScore == null ? "Score unavailable" : "Overall score"}
                   </p>
                   <p className="mt-7 text-7xl font-black tracking-[-0.07em] text-[#FFFDF8] sm:text-8xl">
                     {overallScore ?? "—"}
-                    <span className="ml-2 text-2xl font-semibold tracking-normal text-[#9AA3B1]">/100</span>
+                    {overallScore != null && (
+                      <span className="ml-2 text-2xl font-semibold tracking-normal text-[#9AA3B1]">/100</span>
+                    )}
                   </p>
                   <div className="mt-6 h-2 bg-white/15">
                     <div
@@ -305,7 +318,9 @@ const InterviewCompleteReport = ({ interviewId }) => {
                     />
                   </div>
                   <p className="mt-4 text-xs leading-6 text-[#C6CED8]">
-                    {result.reportSkipped || result.overallScore == null
+                    {result.answeredQuestions === 0
+                      ? "A score requires at least one recorded answer."
+                      : result.reportSkipped || result.overallScore == null
                       ? "Based on question coverage and answer length; it does not assess technical correctness."
                       : "AI-assisted coaching feedback based on your answers and interview rubric."}
                   </p>

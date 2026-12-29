@@ -47,6 +47,16 @@ export const normalizeInterviewReport = (interview, savedAnswers = []) => {
     (_, index) => {
       const review = reportReviews[index] || {};
       const answer = answers[index];
+      if (!answer?.wordCount) {
+        return {
+          ...review,
+          question: answer?.question || review.question || "",
+          answer: "",
+          whatWentWell: "No answer was recorded; this question was not scored.",
+          missedPoints: [],
+          idealSampleAnswer: "No sample answer was generated for an unanswered question.",
+        };
+      }
       return {
         ...review,
         question: review.question || answer?.question || "",
@@ -57,10 +67,18 @@ export const normalizeInterviewReport = (interview, savedAnswers = []) => {
       };
     },
   );
+  const hasAnsweredQuestions = answeredQuestions.length > 0;
 
   return {
     ...report,
-    score: report.score ?? report.overallScore ?? null,
+    score: hasAnsweredQuestions ? report.score ?? report.overallScore ?? null : null,
+    overallScore: hasAnsweredQuestions ? report.overallScore ?? null : null,
+    reportStatus: hasAnsweredQuestions
+      ? report.reportStatus
+      : "insufficient_answers",
+    categoryBreakdown: hasAnsweredQuestions
+      ? Array.isArray(report.categoryBreakdown) ? report.categoryBreakdown : []
+      : [],
     answers,
     questionReviews,
     turnEvaluations: Array.isArray(report.turnEvaluations) && report.turnEvaluations.length

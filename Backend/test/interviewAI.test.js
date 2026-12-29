@@ -220,7 +220,7 @@ test("Gemini report generation retries with schema guidance after an invalid rep
     categoryBreakdown: categories.map((category) => ({ category, score: 80, summary: "Good evidence." })),
     questionReviews: [{
       question: "How do you test an API?",
-      answer: "",
+      answer: "I test successful responses and important failure cases.",
       whatWentWell: "The response identifies the core testing goal.",
       missedPoints: [],
       idealSampleAnswer: "Test expected behavior and important failures.",
@@ -266,7 +266,10 @@ test("Gemini report generation retries with schema guidance after an invalid rep
     const result = await generateInterviewReport({
       configuration: { role: "Developer" },
       questions: ["How do you test an API?"],
-      answers: [{ question: "How do you test an API?", answer: "" }],
+      answers: [{
+        question: "How do you test an API?",
+        answer: "I test successful responses and important failure cases.",
+      }],
       state: { turn_evaluations: [] },
       telemetry: {},
     });

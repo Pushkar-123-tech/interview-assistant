@@ -6,7 +6,7 @@ import {
 let faceLandmarker = null;
 let initializationPromise = null;
 
-const MODEL_PATH = "/models/mediapipe/face_landmarker.task";
+const MODEL_PATH = `${import.meta.env.BASE_URL}models/mediapipe/face_landmarker.task`;
 
 const WASM_PATH =
   "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.1.0/wasm";
