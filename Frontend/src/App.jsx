@@ -42,6 +42,14 @@ const InterviewComplete = lazy(() => import("./features/interview/pages/Intervie
 function App() {
   return (
     <ThemeProvider>
+      {import.meta.env.VITE_DEMO_MODE === "true" && (
+        <div
+          className="border-b border-[#E8C6B4] bg-[#FFF5EE] px-4 py-2 text-center text-xs font-medium text-[#71442F]"
+          role="status"
+        >
+          Frontend preview only: sign-in, resume scanning, interviews, and saved history need the backend and are unavailable here.
+        </div>
+      )}
       <Suspense fallback={<div className="flex min-h-screen items-center justify-center">Loading...</div>}>
         <Routes>
       {/* =========================================

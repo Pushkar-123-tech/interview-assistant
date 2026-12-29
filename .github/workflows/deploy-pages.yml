@@ -16,7 +16,6 @@ concurrency:
 
 jobs:
   deploy:
-    if: ${{ vars.VITE_SUPABASE_URL != '' && vars.VITE_SUPABASE_ANON_KEY != '' && vars.VITE_API_URL != '' }}
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -44,9 +43,10 @@ jobs:
         working-directory: Frontend
         env:
           GITHUB_PAGES: "true"
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
-          VITE_API_URL: ${{ vars.VITE_API_URL }}
+          VITE_DEMO_MODE: ${{ vars.VITE_API_URL == '' }}
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || 'https://preview-placeholder.supabase.co' }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY || 'preview-disabled' }}
+          VITE_API_URL: ${{ vars.VITE_API_URL || 'https://backend-not-configured.invalid' }}
 
       - name: Add SPA route fallback
         run: cp Frontend/dist/index.html Frontend/dist/404.html
